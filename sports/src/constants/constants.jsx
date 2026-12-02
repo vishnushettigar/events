@@ -210,7 +210,7 @@ export const sponsorsKannada = [
 //mahasabha contacts in English
 export const mahasabhaContacts = [
   { name: "Ravi Shettigar Karkala", phone: "9845249531" },
-  { name: "Jayaram Shettigar", phone: "8453781375" },
+  { name: "Jayaram Mangalore", phone: "8453781375" },
   { name: "Sadashiva Golijora", phone: "9449269272" },
   { name: "Venkataraya Shettigar", phone: "9880878991" },
 ];
@@ -225,16 +225,14 @@ export const mahasabhaContactskannada = [
 
 //temple contacts in English
 export const templeContacts = [
-  // { name: "Purandar Shettigar", phone: " 9845525125" },
-  // { name: "Rajesh Sanoor", phone: "7301167711" },
-  // { name: "Harish b padmashali", phone: "9880091234" },
+  { name: "Jayaram Mangalore", phone: "8453781375" },
+  { name: "Sagri Santhosh", phone: "7301167711" },
 ];
 
 //temple contacts in Kannada
 export const templeContactsKannada = [
-  // { name: "ಪುರಂದರ ಶೆಟ್ಟಿಗಾರ್", phone: " 9845525125" },
-  // { name: "ರಾಜೇಶ್ ಸಾಣೂರು", phone: "7301167711" },
-  // { name: "ಹರಿಶ್ ಬಿ ಪದ್ಮಶಾಲಿ", phone: "9880091234" },
+  { name: "ಜಯರಾಮ್ ಮಂಗಳೂರು", phone: "8453781375" },
+  { name: "ಸಗ್ರಿ ಸಂತೋಷ್", phone: "7301167711" },
 ];
 
 //event highlights in English
