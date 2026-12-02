@@ -226,13 +226,13 @@ export const mahasabhaContactskannada = [
 //temple contacts in English
 export const templeContacts = [
   { name: "Jayaram Mangalore", phone: "8453781375" },
-  { name: "Sagri Santhosh", phone: "7301167711" },
+  { name: "Sagri Santhosh", phone: "9448547374" },
 ];
 
 //temple contacts in Kannada
 export const templeContactsKannada = [
   { name: "ಜಯರಾಮ್ ಮಂಗಳೂರು", phone: "8453781375" },
-  { name: "ಸಗ್ರಿ ಸಂತೋಷ್", phone: "7301167711" },
+  { name: "ಸಗ್ರಿ ಸಂತೋಷ್", phone: "9448547374" },
 ];
 
 //event highlights in English
