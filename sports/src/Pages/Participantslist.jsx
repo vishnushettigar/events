@@ -225,190 +225,6 @@ const Participantslist = () => {
     });
   }, [participants, selectedAgeCategory, selectedGender, searchQuery]);
 
-  // Print function
-  const handlePrint = () => {
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) return;
-
-    const displayTemple = selectedTemple === 'ALL'
-      ? 'All Temples (ಎಲ್ಲಾ ದೇವಸ್ಥಾನಗಳು)'
-      : (templeName || 'Temple Participants');
-
-    const printContent = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>Participants List - ${displayTemple}</title>
-        <style>
-          @page {
-            size: A4 portrait;
-            margin: 12mm 10mm;
-          }
-          * {
-            box-sizing: border-box;
-          }
-          body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-            margin: 0;
-            padding: 0;
-            color: #1a1a1a;
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
-          }
-          .header {
-            text-align: center;
-            margin-bottom: 14px;
-            border-bottom: 2px solid #D35D38;
-            padding-bottom: 10px;
-          }
-          .title {
-            font-size: 15px;
-            font-weight: 700;
-            margin-bottom: 3px;
-            color: #2a2a2a;
-          }
-          .main-title {
-            font-size: 20px;
-            font-weight: 800;
-            margin-bottom: 4px;
-            color: #D35D38;
-          }
-          .temple-title {
-            font-size: 16px;
-            font-weight: 800;
-            margin-top: 5px;
-            color: #111;
-          }
-          .sub-title {
-            font-size: 13px;
-            color: #555;
-            font-weight: 600;
-            margin-top: 2px;
-          }
-          .meta-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 12px;
-            font-weight: 600;
-            color: #444;
-            margin-bottom: 10px;
-            padding: 4px 6px;
-            background: #fdf5f2;
-            border-left: 4px solid #D35D38;
-          }
-          table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 12px;
-          }
-          th, td {
-            border: 1px solid #d1d5db;
-            padding: 6px 8px;
-            text-align: left;
-          }
-          th {
-            background-color: #D35D38 !important;
-            color: white !important;
-            font-weight: 700;
-            font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-          }
-          tr:nth-child(even) {
-            background-color: #fafafa;
-          }
-          .sl-cell {
-            text-align: center;
-            width: 45px;
-            font-weight: 600;
-          }
-          .bib-cell {
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            font-weight: 800;
-            color: #92400e !important;
-            background-color: #fef3c7 !important;
-            text-align: center;
-            width: 110px;
-            font-size: 12.5px;
-            letter-spacing: 0.5px;
-          }
-          .name-cell {
-            font-weight: 700;
-            color: #111;
-          }
-          .center-cell {
-            text-align: center;
-          }
-          @media print {
-            body { margin: 0; padding: 0; }
-            .no-print { display: none !important; }
-            table { page-break-inside: auto; }
-            tr { page-break-inside: avoid; page-break-after: auto; }
-            thead { display: table-header-group; }
-          }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <div class="title">ದ. ಕ. ಜಿಲ್ಲಾ ಪದ್ಮಶಾಲಿ ಮಹಾಸಭಾ (ರಿ.), ಮಂಗಳೂರು</div>
-          <div class="main-title">34ನೇ ಪದ್ಮಶಾಲಿ ಕ್ರೀಡೋತ್ಸವ - 2026</div>
-          <div class="temple-title">${displayTemple}</div>
-          <div class="sub-title">Participants List with BIB Numbers (ಕ್ರೀಡಾಪಟುಗಳ ಪಟ್ಟಿ)</div>
-        </div>
-
-        <div class="meta-bar">
-          <div>
-            ${selectedGender ? `Gender: ${selectedGender} | ` : ''}
-            ${selectedAgeCategory ? `Category: ${selectedAgeCategory} | ` : ''}
-            Total Participants: <strong>${filteredParticipants.length}</strong>
-          </div>
-          <div>Printed on: ${new Date().toLocaleDateString('en-GB')}</div>
-        </div>
-
-        <table>
-          <thead>
-            <tr>
-              <th class="sl-cell">SL.No</th>
-              <th style="width: 110px; text-align: center;">BIB No</th>
-              <th>Participant Name</th>
-              ${selectedTemple === 'ALL' ? '<th>Temple</th>' : ''}
-              <th style="width: 75px; text-align: center;">Gender</th>
-              <th style="width: 85px; text-align: center;">Category</th>
-              <th style="width: 105px;">Phone</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${filteredParticipants.length > 0 ? filteredParticipants.map((p, idx) => `
-              <tr>
-                <td class="sl-cell">${idx + 1}</td>
-                <td class="bib-cell">${p.bib_number || '-'}</td>
-                <td class="name-cell">${p.name}</td>
-                ${selectedTemple === 'ALL' ? `<td>${p.temple_name || '-'}</td>` : ''}
-                <td class="center-cell">${p.gender || '-'}</td>
-                <td class="center-cell">${displayAgeCategory(p.age_category) || '-'}</td>
-                <td>${p.phone_number || '-'}</td>
-              </tr>
-            `).join('') : `
-              <tr>
-                <td colspan="${selectedTemple === 'ALL' ? '7' : '6'}" style="text-align: center; padding: 24px; color: #6b7280;">
-                  No participants found matching the selected criteria.
-                </td>
-              </tr>
-            `}
-          </tbody>
-        </table>
-      </body>
-      </html>
-    `;
-
-    printWindow.document.write(printContent);
-    printWindow.document.close();
-    printWindow.focus();
-    printWindow.print();
-    printWindow.close();
-  };
-
   return (
     <>
       <style>{`
@@ -416,82 +232,18 @@ const Participantslist = () => {
           .no-print { display: none !important; }
         }
       `}</style>
-      <div className="flex justify-center items-center bg-[#F8F9FA] min-h-screen py-6 px-3 sm:px-6">
+      <div className="flex justify-center items-start bg-[#F8F9FA] min-h-screen py-6 px-3 sm:px-6">
         <div className="w-full max-w-7xl mx-auto space-y-6">
 
-          {/* Top Header Card */}
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div>
-              <span className="inline-block text-xs font-bold uppercase tracking-wider px-2.5 py-1 bg-orange-100 text-[#D35D38] rounded-full mb-1">
-                34ನೇ ಪದ್ಮಶಾಲಿ ಕ್ರೀಡೋತ್ಸವ - 2026
-              </span>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#2A2A2A]">
-                Participants & BIB Directory
-              </h1>
-              <p className="text-sm sm:text-base font-semibold text-[#D35D38] mt-1">
-                {templeName || 'Loading temple information...'}
-              </p>
-            </div>
-
-            {/* Print Button */}
-            <div className="flex items-center gap-3">
-              <button
-                onClick={handlePrint}
-                disabled={participantsLoading || filteredParticipants.length === 0}
-                className="inline-flex items-center gap-2 bg-[#D35D38] hover:bg-[#B84A2E] disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold py-2.5 px-5 rounded-xl shadow-md transition-all duration-200 transform hover:-translate-y-0.5"
-                title="Print participants list with BIB numbers"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-                </svg>
-                <span>Print List ({filteredParticipants.length})</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Summary Stats Cards */}
-          {!participantsLoading && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 text-center">
-                <p className="text-2xl sm:text-3xl font-extrabold text-[#D35D38]">{filteredParticipants.length}</p>
-                <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1">Total Filtered</p>
-              </div>
-              <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 text-center">
-                <p className="text-2xl sm:text-3xl font-extrabold text-blue-600">
-                  {filteredParticipants.filter(p => p.gender === 'MALE').length}
-                </p>
-                <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1">Male Participants</p>
-              </div>
-              <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 text-center">
-                <p className="text-2xl sm:text-3xl font-extrabold text-pink-600">
-                  {filteredParticipants.filter(p => p.gender === 'FEMALE').length}
-                </p>
-                <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1">Female Participants</p>
-              </div>
-              <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 text-center">
-                <p className="text-2xl sm:text-3xl font-extrabold text-emerald-600">
-                  {new Set(filteredParticipants.map(p => displayAgeCategory(p.age_category))).size}
-                </p>
-                <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1">Age Categories</p>
-              </div>
-            </div>
-          )}
-
-          {/* Filters Bar */}
+          {/* Filters Bar (age category & gender only) */}
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
-              <h2 className="text-lg font-bold text-[#2A2A2A] flex items-center gap-2">
-                <svg className="w-5 h-5 text-[#D35D38]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
-                </svg>
-                Filter Participants by Temple & Details
-              </h2>
-              {((!lockedTempleId && selectedTemple !== 'ALL') || selectedAgeCategory || selectedGender || searchQuery) && (
+              <h2 className="text-lg font-bold text-[#2A2A2A]">Filters</h2>
+              {(selectedAgeCategory || selectedGender) && (
                 <button
                   onClick={() => {
                     setSelectedAgeCategory('');
                     setSelectedGender('');
-                    setSearchQuery('');
                   }}
                   className="text-xs text-[#D35D38] hover:text-[#B84A2E] font-semibold underline"
                 >
@@ -500,29 +252,7 @@ const Participantslist = () => {
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {/* Temple Filter */}
-              <div>
-                <label htmlFor="templeFilter" className="block text-xs font-bold text-gray-700 uppercase mb-1.5">
-                  Temple (ದೇವಸ್ಥಾನ)
-                </label>
-                <select
-                  id="templeFilter"
-                  value={selectedTemple}
-                  onChange={(e) => handleTempleChange(e.target.value)}
-                  disabled={loading || !!lockedTempleId}
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent font-medium disabled:bg-gray-100 disabled:cursor-not-allowed"
-                >
-                  {!lockedTempleId && <option value="ALL">All Temples / ಎಲ್ಲಾ ದೇವಸ್ಥಾನಗಳು</option>}
-                  {temples.map((temple) => (
-                    <option key={temple.id} value={temple.id}>
-                      {temple.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Age Category Filter */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="ageCategory" className="block text-xs font-bold text-gray-700 uppercase mb-1.5">
                   Age Category
@@ -543,7 +273,6 @@ const Participantslist = () => {
                 </select>
               </div>
 
-              {/* Gender Filter */}
               <div>
                 <label htmlFor="gender" className="block text-xs font-bold text-gray-700 uppercase mb-1.5">
                   Gender
@@ -562,26 +291,6 @@ const Participantslist = () => {
                     </option>
                   ))}
                 </select>
-              </div>
-
-              {/* Search Box */}
-              <div>
-                <label htmlFor="searchQuery" className="block text-xs font-bold text-gray-700 uppercase mb-1.5">
-                  Search Name / BIB
-                </label>
-                <div className="relative">
-                  <input
-                    id="searchQuery"
-                    type="text"
-                    placeholder="Search name, BIB, phone..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-9 pr-3.5 py-2.5 text-sm bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent font-medium"
-                  />
-                  <svg className="w-4 h-4 text-gray-400 absolute left-3 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                  </svg>
-                </div>
               </div>
             </div>
           </div>
