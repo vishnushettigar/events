@@ -147,15 +147,20 @@ router.delete('/unregister-participant/:eventId', authenticate, async (req, res)
 });
 
 router.post('/register-team', authenticate, requireRole('TEMPLE_ADMIN'), [
-  body('temple_id').isInt().withMessage('Invalid temple ID'),
-  body('event_id').isInt().withMessage('Invalid event ID'),
-  body('member_user_ids').isArray().withMessage('Member user IDs must be an array')
+  body('temple_id').isInt().withMessage('Invalid temple ID').toInt(),
+  body('event_id').isInt().withMessage('Invalid event ID').toInt(),
+  body('member_user_ids').isArray({ min: 1 }).withMessage('Member user IDs must be a non-empty array'),
+  body('member_user_ids.*').isInt().withMessage('Invalid member user ID').toInt()
 ], async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return res.status(400).json({ errors: errors.array() });
   }
   const { temple_id, event_id, member_user_ids, year } = req.body;
+  // A temple admin may only register teams for their own temple
+  if (Number(req.user.temple_id) !== temple_id) {
+    return res.status(403).json({ error: 'Cannot register teams for other temples' });
+  }
   try {
     const registrationYear = year ? parseInt(year) : new Date().getFullYear();
     const registration = await eventService.registerTeamEvent(temple_id, event_id, member_user_ids, registrationYear);
@@ -165,10 +170,13 @@ router.post('/register-team', authenticate, requireRole('TEMPLE_ADMIN'), [
     if (error.message.includes('other temples') || error.message.includes('same temple')) {
       return res.status(403).json({ error: error.message });
     }
+    if (error.message.includes('not a team event') || error.message.includes('Duplicate member')) {
+      return res.status(400).json({ error: error.message });
+    }
     if (error.message.includes('not found')) {
       return res.status(404).json({ error: error.message });
     }
-    if (error.message.includes('already registered')) {
+    if (error.message.includes('already registered') || error.message.includes('already in another team')) {
       return res.status(409).json({ error: error.message });
     }
     if (error.message.includes('registration closed') || error.message.includes('last date')) {

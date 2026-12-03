@@ -6,7 +6,8 @@ module.exports = {
     '**/tests/availableEvents.test.js',
     '**/tests/registrationLimit.test.js',
     '**/tests/age_limit_year_rules.test.js',
-    '**/tests/temple_participants_route.test.js'
+    '**/tests/temple_participants_route.test.js',
+    '**/tests/register_team.test.js'
   ],
   verbose: true
 };

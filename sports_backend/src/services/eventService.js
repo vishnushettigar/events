@@ -377,6 +377,13 @@ async function registerTeamEvent(temple_id, event_id, member_user_ids, year = nu
   try {
     console.log('registerTeamEvent called with:', { temple_id, event_id, member_user_ids });
 
+    if (!Array.isArray(member_user_ids) || member_user_ids.length === 0) {
+      throw new Error('A team must have at least one member');
+    }
+    if (new Set(member_user_ids).size !== member_user_ids.length) {
+      throw new Error('Duplicate member IDs in team');
+    }
+
   // Verify all members belong to the same temple
   const members = await prisma.profile.findMany({
     where: {
@@ -401,7 +408,8 @@ async function registerTeamEvent(temple_id, event_id, member_user_ids, year = nu
 
     // Verify the event exists
   const event = await prisma.mst_event.findUnique({
-      where: { id: event_id }
+      where: { id: event_id },
+      include: { event_type: true }
   });
 
     console.log('Found event:', event);
@@ -410,7 +418,25 @@ async function registerTeamEvent(temple_id, event_id, member_user_ids, year = nu
       throw new Error(`Event with ID ${event_id} not found`);
   }
 
+    if (event.event_type?.type !== 'TEAM') {
+      throw new Error('This is not a team event');
+    }
+
     const currentYear = year ? parseInt(year) : new Date().getFullYear();
+
+    // A user may play in several team events, but only once per event per year
+    // (relevant for MIXED events, where a temple can field multiple teams).
+    const sameEventTeams = await prisma.team_event_registration.findMany({
+      where: { event_id, year: currentYear, is_deleted: false },
+      select: { member_user_ids: true }
+    });
+    const taken = new Set(
+      sameEventTeams.flatMap(t => (t.member_user_ids || '').split(',').map(x => parseInt(x, 10)))
+    );
+    const clash = member_user_ids.filter(id => taken.has(id));
+    if (clash.length > 0) {
+      throw new Error(`Members already in another team for this event: ${clash.join(', ')}`);
+    }
 
     // Check if team is already registered for this event
     // For mixed gender events (MIXED), allow multiple teams per temple
