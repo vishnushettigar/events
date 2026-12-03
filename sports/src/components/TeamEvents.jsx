@@ -46,6 +46,7 @@ const TeamEvents = () => {
     const [modalType, setModalType] = useState('error'); // 'success', 'error', 'info', 'confirm'
     const [modalTitle, setModalTitle] = useState('');
     const [modalMessage, setModalMessage] = useState('');
+    const [pendingDeleteTeamId, setPendingDeleteTeamId] = useState(null);
 
     // Fetch registered teams for current year
     const fetchRegisteredTeams = async () => {
@@ -109,10 +110,18 @@ const TeamEvents = () => {
         }, 3000);
     };
 
+    const showConfirmModal = (title, message) => {
+        setModalType('confirm');
+        setModalTitle(title);
+        setModalMessage(message);
+        setShowModal(true);
+    };
+
     const closeModal = () => {
         setShowModal(false);
         setModalTitle('');
         setModalMessage('');
+        setPendingDeleteTeamId(null);
     };
 
     const handleSubmit = async (eventName, gender, players, registrationId = null) => {
@@ -238,11 +247,17 @@ const TeamEvents = () => {
     };
 
     // Handler for deleting a team
-    const handleDeleteTeam = async (teamId) => {
-        if (!window.confirm('Are you sure you want to delete this team registration?')) {
-            return;
-        }
-        
+    // Opens the confirmation modal; the actual delete runs in confirmDeleteTeam
+    const handleDeleteTeam = (teamId) => {
+        setPendingDeleteTeamId(teamId);
+        showConfirmModal('Delete Team', 'Are you sure you want to delete this team registration? This action cannot be undone.');
+    };
+
+    const confirmDeleteTeam = async () => {
+        const teamId = pendingDeleteTeamId;
+        closeModal();
+        if (!teamId) return;
+
         try {
             setLoading(true);
             await eventAPI.deleteTeam(teamId);
@@ -954,6 +969,14 @@ const TeamEvents = () => {
                             </svg>
                         </div>
                     );
+                case 'confirm':
+                    return (
+                        <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100">
+                            <svg className="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                            </svg>
+                        </div>
+                    );
                 default:
                     return null;
             }
@@ -964,6 +987,7 @@ const TeamEvents = () => {
                 case 'success':
                     return 'bg-green-600 hover:bg-green-700';
                 case 'error':
+                case 'confirm':
                     return 'bg-red-600 hover:bg-red-700';
                 case 'info':
                     return 'bg-blue-600 hover:bg-blue-700';
@@ -979,7 +1003,7 @@ const TeamEvents = () => {
                         {getModalIcon()}
                         <h3 className={`text-lg font-semibold ml-3 ${
                             modalType === 'success' ? 'text-green-900' : 
-                            modalType === 'error' ? 'text-red-900' : 
+                            modalType === 'error' || modalType === 'confirm' ? 'text-red-900' : 
                             'text-blue-900'
                         }`}>
                             {modalTitle}
@@ -989,6 +1013,7 @@ const TeamEvents = () => {
                     <p className={`text-sm mb-4 ${
                         modalType === 'success' ? 'text-green-700' : 
                         modalType === 'error' ? 'text-red-700' : 
+                        modalType === 'confirm' ? 'text-gray-700' : 
                         'text-blue-700'
                     }`}>
                         {modalMessage}
@@ -1006,6 +1031,24 @@ const TeamEvents = () => {
                         </div>
                     )}
                     
+                    {/* Cancel / Delete buttons for confirm modals */}
+                    {modalType === 'confirm' && (
+                        <div className="flex justify-end gap-3">
+                            <button
+                                onClick={closeModal}
+                                className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100 transition"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={confirmDeleteTeam}
+                                className={`${getModalButtonColor()} text-white px-4 py-2 rounded-lg hover:opacity-90 transition`}
+                            >
+                                Delete
+                            </button>
+                        </div>
+                    )}
+
                     {/* Show auto-close message for success modals */}
                     {modalType === 'success' && (
                         <div className="text-center text-xs text-gray-500 mt-2">
