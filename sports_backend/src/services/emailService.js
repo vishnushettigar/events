@@ -7,6 +7,16 @@ import nodemailer from 'nodemailer';
  */
 let transporter = null;
 
+// Connection pooling: reuse SMTP connections instead of opening one per email
+const POOL_OPTIONS = {
+  pool: true,
+  maxConnections: 5,
+  maxMessages: 100,
+  connectionTimeout: 10000,
+  greetingTimeout: 10000,
+  socketTimeout: 20000
+};
+
 function getTransporter() {
   if (transporter) return transporter;
 
@@ -20,6 +30,7 @@ function getTransporter() {
   if (emailUser && emailPass) {
     if (smtpHost === 'smtp.gmail.com' || (emailUser && emailUser.endsWith('@gmail.com'))) {
       transporter = nodemailer.createTransport({
+        ...POOL_OPTIONS,
         service: 'gmail',
         auth: {
           user: emailUser,
@@ -29,6 +40,7 @@ function getTransporter() {
       console.log('✅ Email service initialized with Gmail service for:', emailUser);
     } else if (smtpHost) {
       transporter = nodemailer.createTransport({
+        ...POOL_OPTIONS,
         host: smtpHost,
         port: smtpPort,
         secure: smtpSecure,
@@ -119,21 +131,31 @@ export async function sendPasswordResetOtp({ email, otp, userName = 'Participant
   `;
 
   if (mailTransporter) {
-    try {
-      const info = await mailTransporter.sendMail({
-        from: `"${appName}" <${fromEmail}>`,
-        to: email,
-        subject: 'Your Password Reset Code',
-        text: `Your password reset verification code is ${otp}. It is valid for 10 minutes. If you did not request this, please ignore this email.`,
-        html: htmlContent
-      });
+    const mailOptions = {
+      from: `"${appName}" <${fromEmail}>`,
+      to: email,
+      subject: 'Your Password Reset Code',
+      text: `Your password reset verification code is ${otp}. It is valid for 10 minutes. If you did not request this, please ignore this email.`,
+      html: htmlContent
+    };
 
-      console.log(`📧 [EMAIL SENT] Password reset OTP sent to ${email} (MessageId: ${info.messageId})`);
-      return { success: true, mode: 'smtp', messageId: info.messageId };
-    } catch (err) {
-      console.error('❌ [EMAIL FAILED] Error sending email via SMTP:', err);
-      throw new Error(`Failed to send email to ${email}: ${err.message}`);
+    const maxAttempts = 3;
+    let lastErr;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const info = await mailTransporter.sendMail(mailOptions);
+        console.log(`📧 [EMAIL SENT] Password reset OTP sent to ${email} (MessageId: ${info.messageId}, attempt ${attempt})`);
+        return { success: true, mode: 'smtp', messageId: info.messageId };
+      } catch (err) {
+        lastErr = err;
+        console.error(`❌ [EMAIL FAILED] Attempt ${attempt}/${maxAttempts} to ${email}:`, err.message);
+        // 5xx SMTP responses (bad recipient, auth failure) won't succeed on retry
+        const permanent = err.responseCode && err.responseCode >= 500 && err.responseCode < 600;
+        if (permanent || attempt === maxAttempts) break;
+        await new Promise((r) => setTimeout(r, 500 * 2 ** (attempt - 1)));
+      }
     }
+    throw new Error(`Failed to send email to ${email}: ${lastErr.message}`);
   } else {
     // Development simulation mode
     console.log(`\n======================================================`);

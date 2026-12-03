@@ -94,3 +94,17 @@ export const dataFetchLimiter = rateLimit({
     });
   }
 });
+
+// Rate limiter for OTP send endpoints (protects email quota from abuse)
+export const otpSendLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 10, // 10 OTP requests per IP per window
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    res.status(429).json({
+      error: 'Too many verification code requests from this IP. Please try again in a few minutes.',
+      retryAfter: '15 minutes'
+    });
+  }
+});

@@ -83,6 +83,15 @@ export function generateOtp(aadhaar, email, isAddingEmail = false) {
 }
 
 /**
+ * Discard a pending OTP (e.g. when the email could not be delivered),
+ * so the user isn't stuck in the resend cooldown.
+ * @param {string} aadhaar
+ */
+export function discardOtp(aadhaar) {
+  otpStore.delete(normalizeAadhaar(aadhaar));
+}
+
+/**
  * Get remaining cooldown in seconds (if any)
  * @param {string} aadhaar
  * @returns {number} 0 if no cooldown, otherwise remaining seconds

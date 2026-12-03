@@ -17,6 +17,8 @@ import viewerRoutes from './routes/viewerRoutes.js';
 dotenv.config();
 
 const app = express();
+// Behind nginx: use X-Forwarded-For so rate limiting is per client IP, not per proxy
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 4000;
 
 app.use(express.json());
