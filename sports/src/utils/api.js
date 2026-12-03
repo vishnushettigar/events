@@ -175,7 +175,7 @@ export const userAPI = {
   getProfileDetails: (ids) => apiService.get('/admin/profiles/details', { ids }),
   getRoles: () => apiService.get('/admin/roles'),
   getTemples: () => apiService.get('/admin/temples'),
-  getTempleUsers: (templeId) => apiService.get('/users/templeusers', templeId ? { temple_id: templeId } : {}),
+  getTempleUsers: (templeId, extraParams = {}) => apiService.get('/users/templeusers', { ...(templeId ? { temple_id: templeId } : {}), ...extraParams }),
   searchByAadhar: (aadharNumber) => apiService.get('/users/search-by-aadhar', { aadharNumber }),
   getTempleDetailedReport: (templeId, params = {}) => apiService.get(`/users/temple-detailed-report/${templeId}`, params),
   getAllTemples: (params = {}) => apiService.get('/users/temples', params),

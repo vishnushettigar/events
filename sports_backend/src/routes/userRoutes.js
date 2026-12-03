@@ -9,6 +9,7 @@ import { TEMPLES, getBibNumber } from '../constants.js';
 import { Gender } from '@prisma/client';
 import { calculateAgeWithSettings, getAgeCategory, findAgeCategoryForAge } from '../utils/ageUtils.js';
 import prisma from '../utils/prismaClient.js';
+import { otpSendLimiter } from '../middleware/rateLimiter.js';
 const router = express.Router();
 
 /**
@@ -423,7 +424,7 @@ router.post('/forgot-password/check-aadhaar', async (req, res) => {
  *       500:
  *         description: Server error
  */
-router.post('/forgot-password/send-otp', async (req, res) => {
+router.post('/forgot-password/send-otp', otpSendLimiter, async (req, res) => {
   try {
     const rawAadhaar = (req.body.aadhaar || req.body.aadhar || '').toString().replace(/[^0-9]/g, '').trim();
     const rawEmail = (req.body.email || '').toString().trim().toLowerCase();
@@ -483,6 +484,8 @@ router.post('/forgot-password/send-otp', async (req, res) => {
       });
     } catch (emailErr) {
       console.error('Email dispatch error:', emailErr.message);
+      // Delivery failed: drop the OTP so the user can retry immediately
+      otpService.discardOtp(rawAadhaar);
       return res.status(500).json({
         error: `Could not send verification email: ${emailErr.message}. Please check the email address or try again.`
       });
@@ -1098,6 +1101,16 @@ router.get('/search-by-aadhar', authenticate, async (req, res) => {
  *         schema:
  *           type: integer
  *         description: Optional temple ID. If not provided, uses the authenticated user's temple
+ *       - in: query
+ *         name: registered_only
+ *         schema:
+ *           type: boolean
+ *         description: When true, only return users with an Ind_event_registration entry for the year
+ *       - in: query
+ *         name: year
+ *         schema:
+ *           type: integer
+ *         description: Registration year used with registered_only (defaults to current year)
  *     responses:
  *       200:
  *         description: List of temple participants
@@ -1180,6 +1193,14 @@ router.get('/templeusers', authenticate, async (req, res) => {
     };
     if (!isAllTemples && templeId) {
       whereClause.temple_id = templeId;
+    }
+
+    // Optional: only users with an individual event registration for the year
+    if (String(req.query.registered_only).toLowerCase() === 'true') {
+      const regYear = parseInt(req.query.year) || new Date().getFullYear();
+      whereClause.registrations = {
+        some: { year: regYear, is_deleted: false }
+      };
     }
 
     // Fetch all participants from the specified temple (or all temples)
