@@ -24,7 +24,7 @@ services:
     container_name: shettigarevents-backend
     # command: ["tail" , "-f", "/dev/null"]
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
     volumes:
       - ./sports_backend:/app
       - /app/node_modules
