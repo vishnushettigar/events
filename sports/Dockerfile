@@ -1,30 +1,23 @@
-# Use Node.js LTS version
-FROM node:20-alpine
-
-# Set working directory
+# Stage 1: build the static frontend
+FROM node:20-alpine AS build
 WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+# VITE_* values are baked in at build time
+ARG VITE_API_BASE_URL=https://www.shettigarevents.com
+ARG VITE_API_VERSION=/api
+ARG VITE_DEBUG_MODE=false
+ARG VITE_LOG_LEVEL=error
+ARG VITE_SHOW_ERROR_DETAILS=false
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
+    VITE_API_VERSION=$VITE_API_VERSION \
+    VITE_DEBUG_MODE=$VITE_DEBUG_MODE \
+    VITE_LOG_LEVEL=$VITE_LOG_LEVEL \
+    VITE_SHOW_ERROR_DETAILS=$VITE_SHOW_ERROR_DETAILS
+RUN npm run build
 
-# Create node user directory and set ownership early
-RUN chown -R node:node /app
-
-# Switch to node user before installing dependencies
-# This ensures all files are created with correct ownership
-USER node
-
-# Copy package files
-COPY --chown=node:node package*.json ./
-
-# Install dependencies (runs as node user, so files have correct ownership)
-RUN npm install
-
-# Create vite cache directory
-RUN mkdir -p /app/node_modules/.vite
-
-# Copy the rest of the application
-COPY --chown=node:node . .
-
-# Expose port
-EXPOSE 5173
-
-# Start the application with host flag to allow external access
-CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"] 
+# Stage 2: nginx serving the build (nginx.conf is mounted by compose)
+FROM nginx:alpine
+COPY --from=build /app/dist /usr/share/nginx/html
+COPY 50x.html /usr/share/nginx/html/50x.html

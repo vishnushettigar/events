@@ -16,6 +16,12 @@ import viewerRoutes from './routes/viewerRoutes.js';
 
 dotenv.config();
 
+const isProd = process.env.NODE_ENV === 'production';
+if (!process.env.JWT_SECRET) {
+  console.error('JWT_SECRET is not set; refusing to start.');
+  process.exit(1);
+}
+
 const app = express();
 // Behind nginx: use X-Forwarded-For so rate limiting is per client IP, not per proxy
 app.set('trust proxy', 1);
@@ -30,33 +36,19 @@ const corsOptions = {
     if (!origin) return callback(null, true);
     
     const allowedOrigins = [
-      'http://localhost',
       'https://app.shettigarevents.com',
       'https://www.shettigarevents.com',
       'https://shettigarevents.com',
-      'http://www.shettigarevents.com',
-      'http://shettigarevents.com',
-      'http://ec2-13-201-3-9.ap-south-1.compute.amazonaws.com',
-      'http://localhost:80',
-      'http://localhost:3000',
-      'http://localhost:5173',
-      'http://localhost:5174',
-      'http://localhost:5175',
-      'http://localhost:5176',
-      'http://127.0.0.1',
-      'http://127.0.0.1:80',
-      'http://127.0.0.1:3000',
-      'http://127.0.0.1:5173',
-      'http://127.0.0.1:5174',
-      'http://127.0.0.1:5175',
-      'http://127.0.0.1:5176',
-      'https://f3d592c9a105.ngrok-free.app',
-      // Allow all ngrok URLs
-      /^https:\/\/.*\.ngrok-free\.app$/,
-      /^https:\/\/.*\.ngrok\.io$/,
-      // Allow local network IPs
-      /^http:\/\/192\.168\.\d+\.\d+:\d+$/,
-      /^http:\/\/10\.\d+\.\d+\.\d+:\d+$/,
+      ...(isProd ? [] : [
+        'http://localhost',
+        'http://localhost:80',
+        'http://localhost:3000',
+        'http://localhost:5173',
+        'http://127.0.0.1',
+        'http://127.0.0.1:5173',
+        /^https:\/\/.*\.ngrok-free\.app$/,
+        /^http:\/\/192\.168\.\d+\.\d+:\d+$/,
+      ]),
     ];
     
     // Check if origin matches any allowed pattern
@@ -84,13 +76,16 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 app.use(helmet());
-app.use(morgan('dev'));
+app.use(morgan(isProd ? 'combined' : 'dev'));
 
 // Apply general rate limiting to all routes
 // app.use(generalLimiter); // Disabled for testing
 
 // Swagger UI
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+// API docs are disabled in production
+if (!isProd) {
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+}
 
 app.use('/api/users', userRoutes);
 app.use('/api/events', eventRoutes);
@@ -106,5 +101,5 @@ app.get('/', (req, res) => {
 
 app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
-  console.log(`API Documentation available at http://localhost:${PORT}/api-docs`);
+  if (!isProd) console.log(`API Documentation available at http://localhost:${PORT}/api-docs`);
 }); 
