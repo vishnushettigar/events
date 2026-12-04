@@ -17,6 +17,8 @@ import viewerRoutes from './routes/viewerRoutes.js';
 dotenv.config();
 
 const app = express();
+// Behind nginx: use X-Forwarded-For so rate limiting is per client IP, not per proxy
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 4000;
 
 app.use(express.json());
@@ -29,6 +31,12 @@ const corsOptions = {
     
     const allowedOrigins = [
       'http://localhost',
+      'https://app.shettigarevents.com',
+      'https://www.shettigarevents.com',
+      'https://shettigarevents.com',
+      'http://www.shettigarevents.com',
+      'http://shettigarevents.com',
+      'http://ec2-13-201-3-9.ap-south-1.compute.amazonaws.com',
       'http://localhost:80',
       'http://localhost:3000',
       'http://localhost:5173',

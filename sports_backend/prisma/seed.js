@@ -1,31 +1,62 @@
 import { PrismaClient } from '@prisma/client';
-const prisma = new PrismaClient();
+import { PrismaLibSQL } from '@prisma/adapter-libsql';
+import dotenv from 'dotenv';
+import bcrypt from 'bcrypt';
+
+dotenv.config();
+
+console.log('Environment variables:');
+console.log('DATABASE_URL:', process.env.DATABASE_URL);
+console.log('DATABASE_AUTH_TOKEN:', process.env.DATABASE_AUTH_TOKEN ? 'Present' : 'Missing');
+console.log('DATABASE_URL:', process.env.DATABASE_URL);
+console.log('DATABASE_AUTH_TOKEN:', process.env.DATABASE_AUTH_TOKEN) ;
+console.log('DATABASE_URL:', process.env.DATABASE_URL);
+// Create Prisma client based on URL type
+let prisma;
+
+if (process.env.DATABASE_URL?.startsWith('libsql://')) {
+  console.log('Using libsql adapter for Turso...');
+  console.log('Creating libsql adapter with:');
+  console.log('URL:', process.env.DATABASE_URL);
+  console.log('AuthToken length:', process.env.DATABASE_AUTH_TOKEN?.length || 0);
+
+  const adapter = new PrismaLibSQL({
+    url: process.env.DATABASE_URL,
+    authToken: process.env.DATABASE_AUTH_TOKEN,
+  });
+  
+  prisma = new PrismaClient({ adapter });
+  console.log('Prisma client with libsql adapter created successfully');
+} else {
+  console.log('Using standard PrismaClient for local database...');
+  prisma = new PrismaClient();
+}
 
 async function main() {
-  // Seed temples
+  // Seed temples with specific IDs to match frontend constants
   const temples = [
-    { code: 'SALIKERI', name: 'SALIKERI' },
-    { code: 'BARKUR', name: 'BARKUR' },
-    { code: 'HOSADURGA', name: 'HOSADURGA' },
-    { code: 'MANJESHWARA', name: 'MANJESHWARA' },
-    { code: 'ULLALA', name: 'ULLALA' },
-    { code: 'SURATHKAL', name: 'SURATHKAL' },
-    { code: 'HALEYANGADI', name: 'HALEYANGADI' },
-    { code: 'MULKI', name: 'MULKI' },
-    { code: 'PADUBIDRI', name: 'PADUBIDRI' },
-    { code: 'YERMAL', name: 'YERMAL' },
-    { code: 'KAPU', name: 'KAPU' },
-    { code: 'KINNIMULKI', name: 'KINNIMULKI' },
-    { code: 'KALYANPURA', name: 'KALYANPURA' },
-    { code: 'KARKALA', name: 'KARKALA' },
-    { code: 'SIDDAKATTE', name: 'SIDDAKATTE' },
-    { code: 'MANGALORE', name: 'MANGALORE' }
+    { id: 1, code: 'SALIKERI', name: 'SALIKERI' },
+    { id: 2, code: 'BARKUR', name: 'BARKUR' },
+    { id: 3, code: 'HOSADURGA', name: 'HOSADURGA' },
+    { id: 4, code: 'MANJESHWARA', name: 'MANJESHWARA' },
+    { id: 5, code: 'ULLALA', name: 'ULLALA' },
+    { id: 6, code: 'SURATHKAL', name: 'SURATHKAL' },
+    { id: 7, code: 'HALEYANGADI', name: 'HALEYANGADI' },
+    { id: 8, code: 'MULKI', name: 'MULKI' },
+    { id: 9, code: 'PADUBIDRI', name: 'PADUBIDRI' },
+    { id: 10, code: 'YERMAL', name: 'YERMAL' },
+    { id: 11, code: 'KAPU', name: 'KAPU' },
+    { id: 12, code: 'KINNIMULKI', name: 'KINNIMULKI' },
+    { id: 13, code: 'KALYANPURA', name: 'KALYANPURA' },
+    { id: 14, code: 'KARKALA', name: 'KARKALA' },
+    { id: 15, code: 'SIDDAKATTE', name: 'SIDDAKATTE' },
+    { id: 16, code: 'MANGALORE', name: 'MANGALORE' }
   ];
 
   for (const temple of temples) {
     await prisma.mst_temple.upsert({
-      where: { code: temple.code },
-      update: {},
+      where: { id: temple.id },
+      update: temple,
       create: temple
     });
   }
@@ -36,7 +67,8 @@ async function main() {
     { name: 'TEMPLE_ADMIN' },
     { name: 'STAFF' },
     { name: 'VIEWER' },
-    { name: 'ADMIN' }
+    { name: 'ADMIN' },
+    { name: 'GROUND_STAFF' }
   ];
 
   for (const role of roles) {
@@ -57,8 +89,9 @@ async function main() {
     { name: '25-35', from_age: 25, to_age: 35 },
     { name: '36-49', from_age: 36, to_age: 49 },
     { name: '50-60', from_age: 50, to_age: 60 },
-    { name: '61+', from_age: 61, to_age: 99 },
-    { name: 'All', from_age: 0, to_age: 99 }
+    { name: '71+', from_age: 71, to_age: 99 },
+    { name: 'All', from_age: 0, to_age: 99 },
+    { name: '61-70', from_age: 61, to_age: 70 }
   ];
 
   for (const ageCategory of ageCategories) {
@@ -120,8 +153,8 @@ async function main() {
     { event_type_id: 4, age_category_id: 2, gender: 'FEMALE', is_deleted: false, is_closed: false },
   
     // 11-14 years
-    { event_type_id: 4, age_category_id: 3, gender: 'MALE', is_deleted: false, is_closed: false },
-    { event_type_id: 4, age_category_id: 3, gender: 'FEMALE', is_deleted: false, is_closed: false },
+    { event_type_id: 6, age_category_id: 3, gender: 'MALE', is_deleted: false, is_closed: false },
+    { event_type_id: 6, age_category_id: 3, gender: 'FEMALE', is_deleted: false, is_closed: false },
     { event_type_id: 5, age_category_id: 3, gender: 'MALE', is_deleted: false, is_closed: false },
     { event_type_id: 5, age_category_id: 3, gender: 'FEMALE', is_deleted: false, is_closed: false },
     { event_type_id: 9, age_category_id: 3, gender: 'MALE', is_deleted: false, is_closed: false },
@@ -187,19 +220,30 @@ async function main() {
     { event_type_id: 10, age_category_id: 8, gender: 'MALE', is_deleted: false, is_closed: false },
     { event_type_id: 10, age_category_id: 8, gender: 'FEMALE', is_deleted: false, is_closed: false },
   
-    // 61+ years
-    { event_type_id: 11, age_category_id: 9, gender: 'MIXED', is_deleted: false, is_closed: false },
+    // 71+ years MALE
+    { event_type_id: 11, age_category_id: 9, gender: 'MALE', is_deleted: false, is_closed: false },
   
     // Team games category
-    { event_type_id: 12, age_category_id: 10, gender: 'MIXED', is_deleted: false, is_closed: false }, // Couple Relay
-    { event_type_id: 13, age_category_id: 10, gender: 'MALE', is_deleted: false, is_closed: false },  // Relay
+    // Couple Relay mixed includes both MALE and FEMALE to participate together .
+    { event_type_id: 12, age_category_id: 10, gender: 'MIXED', is_deleted: false, is_closed: false }, 
+    // Relay for both MALE and FEMALE.
+    { event_type_id: 13, age_category_id: 10, gender: 'MALE', is_deleted: false, is_closed: false },  
     { event_type_id: 13, age_category_id: 10, gender: 'FEMALE', is_deleted: false, is_closed: false },
-    { event_type_id: 14, age_category_id: 10, gender: 'MALE', is_deleted: false, is_closed: false },  // Volleyball
-    { event_type_id: 14, age_category_id: 10, gender: 'FEMALE', is_deleted: false, is_closed: false },
-    { event_type_id: 15, age_category_id: 10, gender: 'MALE', is_deleted: false, is_closed: false },  // Throwball
+    // Volleyball for MALE only
+    { event_type_id: 14, age_category_id: 10, gender: 'MALE', is_deleted: false, is_closed: false },  
+     // Throwball for FEMALE only
     { event_type_id: 15, age_category_id: 10, gender: 'FEMALE', is_deleted: false, is_closed: false },
-    { event_type_id: 16, age_category_id: 10, gender: 'MALE', is_deleted: false, is_closed: false },  // Tug of War
+    // Tug of War for both MALE and FEMALE.
+    { event_type_id: 16, age_category_id: 10, gender: 'MALE', is_deleted: false, is_closed: false },  
     { event_type_id: 16, age_category_id: 10, gender: 'FEMALE', is_deleted: false, is_closed: false },
+    // 71+ years FEMALE
+    { event_type_id: 11, age_category_id: 9, gender: 'FEMALE', is_deleted: false, is_closed: false },
+
+    // 61-70 years (Running - 50 mts, Shot put)
+    { event_type_id: 4, age_category_id: 11, gender: 'MALE', is_deleted: false, is_closed: false },
+    { event_type_id: 4, age_category_id: 11, gender: 'FEMALE', is_deleted: false, is_closed: false },
+    { event_type_id: 10, age_category_id: 11, gender: 'MALE', is_deleted: false, is_closed: false },
+    { event_type_id: 10, age_category_id: 11, gender: 'FEMALE', is_deleted: false, is_closed: false },
   ];
   
 
@@ -296,6 +340,70 @@ async function main() {
         data: result
       });
     }
+
+  // Seed system settings
+  // Note: Dates are stored as ISO strings (YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ)
+  // Integers are stored as strings since the database column is TEXT
+  const settings = [
+    { name: 'lane_count', value: '8' },
+    { name: 'AGE_CALC_CUTOFF_DATE', value: '2025-12-01'},
+    { name: 'HOST_TEMPLE', value: 'MULKI'},
+    { name: 'SEASON', value: '33'},
+    { name: 'EVENT_DATE', value: '2025-12-21'},
+    { name: 'REG_LAST_DATE_TEAM', value: '2025-12-13'},
+    { name: 'REG_LAST_DATE_INDIVIDUAL', value: '2025-12-18'},
+    { name: 'LAST_DATE_STATUS_UPDATE', value: '2025-12-18'},
+    // { name: 'REG_LAST_DATE_TEAM', value: '2025-12-18T23:59:59+05:30'},
+    // { name: 'REG_LAST_DATE_INDIVIDUAL', value: '2025-12-13T23:59:59+05:30'},
+  ];
+
+  for (const setting of settings) {
+    await prisma.settings.upsert({
+      where: { name: setting.name },
+      update: { value: setting.value },
+      create: setting
+    });
+  }
+
+  // Seed default GROUND_STAFF user
+  const groundStaffRole = await prisma.mst_role.findFirst({
+    where: { name: 'GROUND_STAFF' }
+  });
+
+  if (groundStaffRole) {
+    const existingGroundStaff = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { username: 'GROUND_STAFF' },
+          { profile: { aadhar_number: '999999999999' } }
+        ]
+      }
+    });
+
+    if (!existingGroundStaff) {
+      const defaultGroundStaffPassword = await bcrypt.hash('GroundStaff@123', 10);
+      await prisma.user.create({
+        data: {
+          username: 'GROUND_STAFF',
+          password: defaultGroundStaffPassword,
+          email: 'groundstaff@events.com',
+          profile: {
+            create: {
+              first_name: 'Ground',
+              last_name: 'Staff',
+              phone: '9999999999',
+              aadhar_number: '999999999999',
+              dob: new Date('1990-01-01'),
+              gender: 'MALE',
+              temple_id: 1,
+              role_id: groundStaffRole.id
+            }
+          }
+        }
+      });
+      console.log('Default GROUND_STAFF user seeded (username: GROUND_STAFF / Aadhaar: 999999999999)');
+    }
+  }
 
   console.log('Database has been seeded. 🌱');
 }

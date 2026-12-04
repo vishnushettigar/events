@@ -7,11 +7,14 @@ import { LanguageProvider } from './contexts/LanguageContext';
 
 function App() {
   const location = useLocation();
-  const isAuthPage = ['/login', '/register'].includes(location.pathname);
+  
+  // Hide footer when on Myevents page (where BottomBar appears)
+  const shouldHideFooter = location.pathname.startsWith('/myevents')|| 
+  location.pathname.startsWith('/staffpanel');
 
   return (
     <LanguageProvider>
-       {!isAuthPage && <Navbar />}
+       <Navbar />
        {/* <Home />    */}
        <div className="min-h-screen flex flex-col">
       {/* Main Content Area */}
@@ -19,8 +22,10 @@ function App() {
         <Outlet />
       </main>
 
-      {/* Footer */}
-      {!isAuthPage && <Footer />}
+      {/* Footer - conditionally rendered */}
+      <div className={shouldHideFooter ? 'hidden md:block' : ''}>
+        <Footer />
+      </div>
     </div>
        {/* <SignInForm /> */}
        {/* <Register /> */}

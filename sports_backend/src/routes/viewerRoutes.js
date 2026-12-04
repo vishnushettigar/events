@@ -1,8 +1,7 @@
 import express from 'express';
 import { authenticate, requireRole } from '../middleware/auth.js';
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import prisma from '../utils/prismaClient.js';
+import { getBibNumber } from '../constants.js';
 const router = express.Router();
 
 /**
@@ -134,13 +133,37 @@ router.get('/dashboard-stats', authenticate, requireRole('VIEWER'), async (req, 
  */
 router.get('/events', authenticate, requireRole('VIEWER'), async (req, res) => {
    try {
+    const currentYear = req.query.year ? parseInt(req.query.year) : new Date().getFullYear();
+
     const events = await prisma.mst_event.findMany({
       where: { is_deleted: false },
       include: {
         event_type: true,
         age_category: true,
+        schedules: {
+          where: { is_deleted: false },
+          orderBy: { start_time: 'asc' },
+          take: 1
+        },
         registrations: {
-          where: { is_deleted: false }
+          where: {
+            is_deleted: false,
+            year: currentYear
+          },
+          select: {
+            id: true,
+            event_result_id: true
+          }
+        },
+        team_registrations: {
+          where: {
+            is_deleted: false,
+            year: currentYear
+          },
+          select: {
+            id: true,
+            event_result_id: true
+          }
         }
       },
       orderBy: [
@@ -150,16 +173,29 @@ router.get('/events', authenticate, requireRole('VIEWER'), async (req, res) => {
       ]
     });
 
-    // Transform events to include registration count
-    const transformedEvents = events.map(event => ({
-      id: event.id,
-      name: event.event_type.name,
-      event_type: event.event_type,
-      age_category: event.age_category,
-      gender: event.gender,
-      is_closed: event.is_closed,
-      registrations_count: event.registrations.length
-    }));
+    // Transform events to include registration count and has_results flag
+    const transformedEvents = events.map(event => {
+      // Check if any individual registration has results
+      const hasIndividualResults = event.registrations.some(reg => reg.event_result_id !== null);
+      // Check if any team registration has results
+      const hasTeamResults = event.team_registrations.some(reg => reg.event_result_id !== null);
+      // Event has results if either individual or team registrations have results
+      const has_results = hasIndividualResults || hasTeamResults;
+      // Get the first schedule's start_time if available
+      const start_time = event.schedules?.[0]?.start_time || null;
+
+      return {
+        id: event.id,
+        name: event.event_type.name,
+        event_type: event.event_type,
+        age_category: event.age_category,
+        gender: event.gender,
+        is_closed: event.is_closed,
+        registrations_count: event.registrations.length,
+        has_results: has_results,
+        start_time: start_time
+      };
+    });
 
     res.json({ events: transformedEvents });
   } catch (error) {
@@ -237,7 +273,7 @@ router.get('/participant-data', authenticate, requireRole('VIEWER'), async (req,
     }
 
     // Apply gender filter
-    if (gender && gender !== 'MIXED') {
+    if (gender && gender !== 'ALL') {
       eventFilter.gender = gender;
     }
 
@@ -296,13 +332,14 @@ router.get('/participant-data', authenticate, requireRole('VIEWER'), async (req,
  */
 router.get('/participants', authenticate, requireRole('VIEWER'), async (req, res) => {
     try {
-        const { event_ids, temple_id } = req.query;
+        const { event_ids, temple_id, year } = req.query;
+        const selectedYear = year ? parseInt(year) : new Date().getFullYear();
 
         // Always filter for status = 'ACCEPTED'
         const where = {
           is_deleted: false,
           status: 'ACCEPTED',
-          year: new Date().getFullYear()  // Only show current year data
+          year: selectedYear
         };
 
         // Add event filter
@@ -367,9 +404,10 @@ router.get('/participants', authenticate, requireRole('VIEWER'), async (req, res
           ]
         });
 
-        // Transform the data to include event name from event_type
+        // Transform the data to include event name from event_type and bib_number
         const transformedParticipants = participants.map(participant => ({
           ...participant,
+          bib_number: getBibNumber(participant.user?.temple?.id || participant.user?.temple_id, participant.user?.id),
           event: {
             ...participant.event,
             name: participant.event.event_type.name
@@ -389,9 +427,27 @@ router.get('/participants', authenticate, requireRole('VIEWER'), async (req, res
  *   get:
  *     tags: [Viewer]
  *     summary: Get all teams (read-only)
- *     description: Retrieve all teams for viewing purposes
+ *     description: Retrieve all teams for viewing purposes (no pagination)
  *     security:
  *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: temple_id
+ *         schema:
+ *           type: integer
+ *         description: Filter by temple ID
+ *       - in: query
+ *         name: event_id
+ *         schema:
+ *           type: integer
+ *         description: Filter by event ID
+ *       - in: query
+ *         name: status
+ *         schema:
+ *           type: string
+ *           enum: [PENDING, ACCEPTED, DECLINED]
+ *           default: ACCEPTED
+ *         description: Filter by team status (defaults to ACCEPTED)
  *     responses:
  *       200:
  *         description: Teams retrieved successfully
@@ -404,16 +460,18 @@ router.get('/participants', authenticate, requireRole('VIEWER'), async (req, res
  */
 router.get('/teams', authenticate, requireRole('VIEWER'), async (req, res) => {
   try {
-    const { page = 1, limit = 10, temple_id, event_id, status } = req.query;
-    const offset = (page - 1) * limit;
+    const { temple_id, event_id, status, year } = req.query;
+    const selectedYear = year ? parseInt(year) : new Date().getFullYear();
 
     let whereClause = {
-      year: new Date().getFullYear()  // Only show current year data
+      is_deleted: false,
+      year: selectedYear
     };
     
     if (temple_id) whereClause.temple_id = parseInt(temple_id);
     if (event_id) whereClause.event_id = parseInt(event_id);
-    if (status) whereClause.status = status;
+    // Default to ACCEPTED status, but allow override via query param
+    whereClause.status = status || 'ACCEPTED';
 
     const teams = await prisma.team_event_registration.findMany({
       where: whereClause,
@@ -426,7 +484,9 @@ router.get('/teams', authenticate, requireRole('VIEWER'), async (req, res) => {
           }
         },
         event: {
-          include: {
+          select: {
+            id: true,
+            gender: true,
             event_type: {
               select: {
                 id: true,
@@ -451,8 +511,6 @@ router.get('/teams', authenticate, requireRole('VIEWER'), async (req, res) => {
           }
         }
       },
-      skip: offset,
-      take: parseInt(limit),
       orderBy: {
         created_at: 'desc'
       }
@@ -469,16 +527,9 @@ router.get('/teams', authenticate, requireRole('VIEWER'), async (req, res) => {
       };
     });
 
-    const total = await prisma.team_event_registration.count({ where: whereClause });
-
     res.json({
       teams: teamsWithMemberCount,
-      pagination: {
-        current_page: parseInt(page),
-        total_pages: Math.ceil(total / limit),
-        total_count: total,
-        limit: parseInt(limit)
-      }
+      total_count: teamsWithMemberCount.length
     });
   } catch (error) {
     console.error('Error fetching teams:', error);
@@ -488,7 +539,7 @@ router.get('/teams', authenticate, requireRole('VIEWER'), async (req, res) => {
 
 /**
  * @swagger
- * /api/viewer/temples:
+ * /api/viewer/temple-list:
  *   get:
  *     tags: [Viewer]
  *     summary: Get all temples (read-only)
@@ -498,6 +549,19 @@ router.get('/teams', authenticate, requireRole('VIEWER'), async (req, res) => {
  *     responses:
  *       200:
  *         description: Temples retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 type: object
+ *                 properties:
+ *                   id:
+ *                     type: integer
+ *                   name:
+ *                     type: string
+ *                   location:
+ *                     type: string
  *       401:
  *         description: Unauthorized
  *       403:
@@ -505,25 +569,14 @@ router.get('/teams', authenticate, requireRole('VIEWER'), async (req, res) => {
  *       500:
  *         description: Server error
  */
-router.get('/temples', authenticate, requireRole('VIEWER'), async (req, res) => {
+router.get('/temple-list', authenticate, requireRole('VIEWER'), async (req, res) => {
   try {
     const temples = await prisma.mst_temple.findMany({
       where: { is_deleted: false },
-      include: {
-        _count: {
-          select: {
-            ind_event_registration: true,
-            team_event_registration: true,
-            user: true
-          }
-        }
-      },
-      orderBy: [
-        { name: 'asc' }
-      ]
+      orderBy: { name: 'asc' }
     });
 
-    res.json({ temples });
+    res.json(temples);
   } catch (error) {
     console.error('Error fetching temples:', error);
     res.status(500).json({ error: 'Failed to fetch temples' });
@@ -611,11 +664,15 @@ router.get('/results', authenticate, requireRole('VIEWER'), async (req, res) => 
  */
 router.get('/champions', authenticate, requireRole('VIEWER'), async (req, res) => {
     try {
-        // Get all individual events with results
+        const { year } = req.query;
+        const currentYear = year ? parseInt(year) : new Date().getFullYear();
+
+        // Get all individual events with results for the current year
         const individualRegistrations = await prisma.ind_event_registration.findMany({
             where: {
                 is_deleted: false,
                 status: 'ACCEPTED',
+                year: currentYear,
                 event_result: {
                     isNot: null
                 }
@@ -718,15 +775,31 @@ router.get('/champions', authenticate, requireRole('VIEWER'), async (req, res) =
             };
         });
 
-        // Sort by age category and gender
-        championsArray.sort((a, b) => {
-            if (a.age_category !== b.age_category) {
-                return a.age_category.localeCompare(b.age_category);
-            }
-            return a.gender.localeCompare(b.gender);
-        });
+        // Define the desired age category order and filter out unwanted categories
+        const allowedAgeCategories = ['11-14', '15-18', '19-24', '25-35', '36-49', '50-60'];
+        const ageCategoryOrder = {
+            '11-14': 1,
+            '15-18': 2,
+            '19-24': 3,
+            '25-35': 4,
+            '36-49': 5,
+            '50-60': 6
+        };
 
-        res.json(championsArray);
+        // Filter out unwanted age categories and sort by specific order
+        const filteredChampionsArray = championsArray
+            .filter(category => allowedAgeCategories.includes(category.age_category))
+            .sort((a, b) => {
+                const ageOrderA = ageCategoryOrder[a.age_category] || 999;
+                const ageOrderB = ageCategoryOrder[b.age_category] || 999;
+                
+                if (ageOrderA !== ageOrderB) {
+                    return ageOrderA - ageOrderB;
+                }
+                return a.gender.localeCompare(b.gender);
+            });
+
+        res.json(filteredChampionsArray);
     } catch (error) {
         console.error('Error fetching champions:', error);
         res.status(500).json({ error: 'Failed to fetch champions' });
@@ -1006,7 +1079,9 @@ router.get('/profiles/details', authenticate, requireRole('VIEWER'), async (req,
  */
 router.get('/temple-management', authenticate, requireRole('VIEWER'), async (req, res) => {
   try {
-    console.log('Fetching temple management data for viewer...');
+    const { year } = req.query;
+    const currentYear = year ? parseInt(year) : new Date().getFullYear();
+    console.log(`Fetching temple management data for viewer (year: ${currentYear})...`);
     
     // Get all temples
     const temples = await prisma.mst_temple.findMany({
@@ -1022,8 +1097,8 @@ router.get('/temple-management', authenticate, requireRole('VIEWER'), async (req
         try {
           console.log(`Processing temple: ${temple.name} (ID: ${temple.id})`);
           
-          // Get temple admin contact information
-          const templeAdmin = await prisma.profile.findFirst({
+          // Get all temple admin contact information
+          const templeAdmins = await prisma.profile.findMany({
             where: {
               temple_id: temple.id,
               role_id: 2, // TEMPLE_ADMIN role
@@ -1043,7 +1118,7 @@ router.get('/temple-management', authenticate, requireRole('VIEWER'), async (req
               where: {
                 user: { temple_id: temple.id },
                 is_deleted: false,
-                year: new Date().getFullYear()  // Only count current year data
+                year: currentYear  // Only count current year data
               }
             }),
             prisma.ind_event_registration.count({
@@ -1051,7 +1126,7 @@ router.get('/temple-management', authenticate, requireRole('VIEWER'), async (req
                 user: { temple_id: temple.id },
                 status: 'ACCEPTED',
                 is_deleted: false,
-                year: new Date().getFullYear()  // Only count current year data
+                year: currentYear  // Only count current year data
               }
             }),
             prisma.ind_event_registration.count({
@@ -1059,7 +1134,7 @@ router.get('/temple-management', authenticate, requireRole('VIEWER'), async (req
                 user: { temple_id: temple.id },
                 status: 'PENDING',
                 is_deleted: false,
-                year: new Date().getFullYear()  // Only count current year data
+                year: currentYear  // Only count current year data
               }
             }),
             prisma.ind_event_registration.count({
@@ -1067,7 +1142,7 @@ router.get('/temple-management', authenticate, requireRole('VIEWER'), async (req
                 user: { temple_id: temple.id },
                 status: 'DECLINED',
                 is_deleted: false,
-                year: new Date().getFullYear()  // Only count current year data
+                year: currentYear  // Only count current year data
               }
             })
           ]);
@@ -1080,7 +1155,7 @@ router.get('/temple-management', authenticate, requireRole('VIEWER'), async (req
               user: { temple_id: temple.id },
               status: 'ACCEPTED',
               is_deleted: false,
-              year: new Date().getFullYear(),  // Only count current year data
+              year: currentYear,  // Only count current year data
               event_result: {
                 isNot: null
               }
@@ -1096,6 +1171,7 @@ router.get('/temple-management', authenticate, requireRole('VIEWER'), async (req
               temple_id: temple.id,
               status: 'ACCEPTED',
               is_deleted: false,
+              year: currentYear,  // Only count current year data
               event_result: {
                 isNot: null
               }
@@ -1124,11 +1200,11 @@ router.get('/temple-management', authenticate, requireRole('VIEWER'), async (req
             accepted_participants: acceptedParticipants,
             pending_participants: pendingParticipants,
             declined_participants: declinedParticipants,
-            temple_admin: templeAdmin ? {
-              name: `${templeAdmin.first_name} ${templeAdmin.last_name || ''}`.trim(),
-              email: templeAdmin.email,
-              phone: templeAdmin.phone
-            } : null
+            temple_admins: templeAdmins.map(admin => ({
+              name: `${admin.first_name} ${admin.last_name || ''}`.trim(),
+              email: admin.email,
+              phone: admin.phone
+            }))
           };
         } catch (templeError) {
           console.error(`Error processing temple ${temple.name}:`, templeError);
@@ -1140,7 +1216,7 @@ router.get('/temple-management', authenticate, requireRole('VIEWER'), async (req
             accepted_participants: 0,
             pending_participants: 0,
             declined_participants: 0,
-            temple_admin: null
+            temple_admins: []
           };
         }
       })
@@ -1179,7 +1255,10 @@ router.get('/temple-management', authenticate, requireRole('VIEWER'), async (req
  */
 router.get('/event-performance', authenticate, requireRole('VIEWER'), async (req, res) => {
   try {
-    // Get all events with their registrations and results
+    const { year } = req.query;
+    const currentYear = year ? parseInt(year) : new Date().getFullYear();
+
+    // Get all events with their registrations and results for current year
     const events = await prisma.mst_event.findMany({
       where: {
         is_deleted: false
@@ -1191,6 +1270,7 @@ router.get('/event-performance', authenticate, requireRole('VIEWER'), async (req
           where: {
             is_deleted: false,
             status: 'ACCEPTED',
+            year: currentYear,
             event_result: {
               isNot: null
             }
@@ -1208,6 +1288,7 @@ router.get('/event-performance', authenticate, requireRole('VIEWER'), async (req
           where: {
             is_deleted: false,
             status: 'ACCEPTED',
+            year: currentYear,
             event_result: {
               isNot: null
             }

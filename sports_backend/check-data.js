@@ -1,6 +1,8 @@
-import { PrismaClient } from '@prisma/client';
+import prisma from './src/utils/prismaClient.js';
 
-const prisma = new PrismaClient();
+console.log('Environment variables:');
+console.log('DATABASE_URL:', process.env.DATABASE_URL);
+console.log('DATABASE_AUTH_TOKEN:', process.env.DATABASE_AUTH_TOKEN ? 'Present' : 'Missing');
 
 async function checkData() {
   try {

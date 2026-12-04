@@ -4,10 +4,11 @@
 generator client {
   provider = "prisma-client-js"
   binaryTargets = ["native", "linux-arm64-openssl-1.1.x", "linux-musl-arm64-openssl-3.0.x"]
+  previewFeatures = ["driverAdapters"]
 }
 
 datasource db {
-  provider = "mysql"
+  provider = "sqlite"
   url      = env("DATABASE_URL")
 }
 
@@ -36,6 +37,9 @@ model Ind_event_registration {
   is_deleted      Boolean   @default(false)
   status          RegistrationStatus @default(PENDING)
   performances    event_performance[]
+
+  @@unique([user_id, event_id, year], name: "unique_user_event_year")
+  @@index([event_id, status, is_deleted], name: "event_status_index")
 }
 
 enum RegistrationStatus {
@@ -153,7 +157,7 @@ model Profile {
 model Settings {
   id          Int     @id @default(autoincrement())
   name        String  @unique
-  value       Int
+  value       String
   created_at  DateTime  @default(now())
   modified_at DateTime  @updatedAt
 }
@@ -178,7 +182,7 @@ model User {
   id         Int     @id @default(autoincrement())
   username   String  @unique
   password   String
-  email      String? @unique
+  email      String?
   created_at DateTime  @default(now())
   modified_at DateTime  @updatedAt
   profile    Profile?
@@ -199,8 +203,8 @@ model Audit_log {
   action      String
   table_name  String
   record_id   Int?
-  old_value   String?  @db.Text
-  new_value   String?  @db.Text
+  old_value   String?
+  new_value   String?
   created_at  DateTime @default(now())
 }
 
@@ -226,7 +230,9 @@ model event_performance {
   event           Mst_event @relation(fields: [event_id], references: [id], onDelete: Cascade)
   event_id        Int
   heat_number     Int?     // e.g., Heat 1, Heat 2
-  heat_time       Decimal? @db.Decimal(8, 3) // Only store heat timing for qualifying rounds
+  performance_1   Float?   // Heat Time (Running) OR Trial 1 Result (Field)
+  performance_2   Float?   // Final Time (Running) OR Trial 2 Result (Field)
+  performance_3   Float?   // NULL (Running) OR Trial 3 Result (Field)
   created_at      DateTime @default(now())
   updated_at      DateTime @updatedAt
 }

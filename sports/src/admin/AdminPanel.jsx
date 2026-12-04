@@ -1,8 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import CollapsibleList from '../components/CollapsibleList';
-import { authAPI, userAPI, eventAPI, participantAPI, teamAPI, templeAPI, reportAPI } from '../utils/api.js';
-// Icons temporarily disabled due to import issues
-// import { FaTachometerAlt, FaUsers, FaCalendarAlt, FaTrophy, FaBuilding, FaCog, FaSignOutAlt, FaBars, FaTimes } from 'react-icons/fa';
+import TempleManagement from '../components/TempleManagement.jsx';
+import Schedule from '../components/Schedule.jsx';
+import Results from '../components/Results.jsx';
+import Champions from '../components/Champions.jsx';
+import { authAPI, userAPI, eventAPI, participantAPI, teamAPI, templeAPI, reportAPI, systemAPI } from '../utils/api.js';
+import authManager from '../utils/authManager';
+import { FaTachometerAlt, FaUsers, FaCalendarAlt, FaTrophy, FaBuilding, FaCog, FaBars, FaTimes, FaUser, FaRunning, FaAward } from 'react-icons/fa';
 
 const AdminPanel = () => {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -41,23 +45,32 @@ const AdminPanel = () => {
     };
 
     verifyAccessAndLoadData();
+
+    // Listen for global logout events
+    const handleAuthLogout = () => {
+      console.log('AdminPanel: Received authLogout event - redirecting to login');
+      window.location.href = '/login';
+    };
+
+    window.addEventListener('authLogout', handleAuthLogout);
+    return () => window.removeEventListener('authLogout', handleAuthLogout);
   }, []);
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    window.location.href = '/login';
+    console.log('AdminPanel: Handling logout');
+    authManager.logout(true); // Redirect to login for admin panel
   };
 
   const menuItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: '📊', color: 'text-blue-600' },
-    { id: 'events', label: 'Event', icon: '📅', color: 'text-green-600' },
-    { id: 'users', label: 'User', icon: '👥', color: 'text-purple-600' },
-    { id: 'participants', label: 'Participants', icon: '👤', color: 'text-indigo-600' },
-    { id: 'teams', label: 'Teams', icon: '🏃', color: 'text-teal-600' },
-    { id: 'temples', label: 'Temples ', icon: '🏛️', color: 'text-orange-600' },
-    { id: 'results', label: 'Results', icon: '🏆', color: 'text-yellow-600' },
-    { id: 'champions', label: 'Champions', icon: '👑', color: 'text-pink-600' },
-    { id: 'settings', label: 'Settings', icon: '⚙️', color: 'text-gray-600' },
+    { id: 'dashboard', label: 'Dashboard', icon: FaTachometerAlt, color: 'text-blue-600' },
+    { id: 'events', label: 'Event', icon: FaCalendarAlt, color: 'text-green-600' },
+    { id: 'users', label: 'User', icon: FaUsers, color: 'text-purple-600' },
+    { id: 'participants', label: 'Participants', icon: FaUser, color: 'text-indigo-600' },
+    { id: 'teams', label: 'Teams', icon: FaRunning, color: 'text-teal-600' },
+    { id: 'temples', label: 'Temples ', icon: FaBuilding, color: 'text-orange-600' },
+    { id: 'results', label: 'Results', icon: FaTrophy, color: 'text-yellow-600' },
+    { id: 'champions', label: 'Champions', icon: FaAward, color: 'text-pink-600' },
+    { id: 'settings', label: 'Settings', icon: FaCog, color: 'text-gray-600' },
   ];
 
   const renderContent = () => {
@@ -65,7 +78,7 @@ const AdminPanel = () => {
       case 'dashboard':
         return <Dashboard stats={dashboardStats} isLoading={isLoading} />;
       case 'events':
-        return <EventManagement />;
+        return <Schedule apiSource="admin" />;
       case 'users':
         return <UserManagement />;
       case 'participants':
@@ -73,11 +86,11 @@ const AdminPanel = () => {
       case 'teams':
         return <TeamsManagement />;
       case 'temples':
-        return <TempleManagement />;
+        return <TempleManagement apiSource="admin" />;
       case 'results':
-        return <ResultsManagement />;
+        return <Results apiSource="admin" />;
       case 'champions':
-        return <ChampionsManagement />;
+        return <Champions apiSource="admin" />;
       case 'settings':
         return <SystemSettings />;
       default:
@@ -126,7 +139,7 @@ const AdminPanel = () => {
               onClick={() => setSidebarOpen(false)}
               className="lg:hidden p-1 rounded-md text-gray-400 hover:text-gray-600"
             >
-              ✕
+              <FaTimes className="text-xl" />
             </button>
           </div>
 
@@ -151,20 +164,23 @@ const AdminPanel = () => {
 
           {/* Navigation Menu */}
           <nav className="flex-1 px-4 py-6 space-y-2 overflow-y-auto">
-            {menuItems.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg text-left transition-colors duration-200 ${
-                  activeTab === item.id
-                    ? 'bg-[#F8DFBE] text-[#D35D38] border-r-2 border-[#D35D38]'
-                    : 'text-[#5A5A5A] hover:bg-gray-100 hover:text-[#2A2A2A]'
-                }`}
-              >
-                <span className="text-xl">{item.icon}</span>
-                <span className="font-medium">{item.label}</span>
-              </button>
-            ))}
+            {menuItems.map((item) => {
+              const IconComponent = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg text-left transition-colors duration-200 ${
+                    activeTab === item.id
+                      ? 'bg-[#F8DFBE] text-[#D35D38] border-r-2 border-[#D35D38]'
+                      : 'text-[#5A5A5A] hover:bg-gray-100 hover:text-[#2A2A2A]'
+                  }`}
+                >
+                  <IconComponent className={`text-xl ${activeTab === item.id ? item.color : ''}`} />
+                  <span className="font-medium">{item.label}</span>
+                </button>
+              );
+            })}
           </nav>
 
           {/* Logout */}
@@ -190,7 +206,7 @@ const AdminPanel = () => {
                 onClick={() => setSidebarOpen(true)}
                 className="lg:hidden p-2 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100"
               >
-                ☰
+                <FaBars className="text-xl" />
               </button>
               <h2 className="text-xl font-semibold text-[#2A2A2A]">
                 {menuItems.find(item => item.id === activeTab)?.label || 'Dashboard'}
@@ -231,7 +247,7 @@ const Dashboard = ({ stats, isLoading }) => (
             </p>
           </div>
           <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-            <span className="text-blue-600 text-xl">📅</span>
+            <FaCalendarAlt className="text-blue-600 text-xl" />
           </div>
         </div>
       </div>
@@ -245,7 +261,7 @@ const Dashboard = ({ stats, isLoading }) => (
             </p>
           </div>
           <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-            <span className="text-green-600 text-xl">👥</span>
+            <FaUsers className="text-green-600 text-xl" />
           </div>
         </div>
       </div>
@@ -259,7 +275,7 @@ const Dashboard = ({ stats, isLoading }) => (
             </p>
           </div>
           <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center">
-            <span className="text-orange-600 text-xl">🏛️</span>
+            <FaBuilding className="text-orange-600 text-xl" />
           </div>
         </div>
       </div>
@@ -273,7 +289,7 @@ const Dashboard = ({ stats, isLoading }) => (
             </p>
           </div>
           <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-            <span className="text-purple-600 text-xl">🏆</span>
+            <FaTrophy className="text-purple-600 text-xl" />
           </div>
         </div>
       </div>
@@ -302,184 +318,7 @@ const Dashboard = ({ stats, isLoading }) => (
   </div>
 );
 
-const EventManagement = () => {
-  const [events, setEvents] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    fetchEvents();
-  }, []);
-
-  const fetchEvents = async () => {
-    setLoading(true);
-    setError(null);
-    
-    try {
-      const data = await eventAPI.getAllEvents();
-      setEvents(data.events);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Separate individual and team events
-  const individualEvents = events.filter(event => event.event_type.type === 'INDIVIDUAL');
-  const teamEvents = events.filter(event => event.event_type.type === 'TEAM');
-
-  // Group individual events by age category and gender
-  const groupedIndividualEvents = individualEvents.reduce((acc, event) => {
-    const ageKey = `${event.age_category.name} (${event.age_category.from_age}-${event.age_category.to_age} years)`;
-    const genderKey = event.gender;
-    
-    if (!acc[ageKey]) {
-      acc[ageKey] = {};
-    }
-    if (!acc[ageKey][genderKey]) {
-      acc[ageKey][genderKey] = [];
-    }
-    
-    acc[ageKey][genderKey].push(event);
-    return acc;
-  }, {});
-
-  // Group team events by age category and gender
-  const groupedTeamEvents = teamEvents.reduce((acc, event) => {
-    const ageKey = `${event.age_category.name} (${event.age_category.from_age}-${event.age_category.to_age} years)`;
-    const genderKey = event.gender;
-    
-    if (!acc[ageKey]) {
-      acc[ageKey] = {};
-    }
-    if (!acc[ageKey][genderKey]) {
-      acc[ageKey][genderKey] = [];
-    }
-    
-    acc[ageKey][genderKey].push(event);
-    return acc;
-  }, {});
-
-  const getGenderDisplayName = (gender) => {
-    switch (gender) {
-      case 'MALE': return 'Male';
-      case 'FEMALE': return 'Female';
-      case 'ALL': return 'Mixed';
-      default: return gender;
-    }
-  };
-
-  const renderEventSection = (groupedEvents, sectionTitle, sectionColor) => {
-    if (Object.keys(groupedEvents).length === 0) return null;
-
-    return (
-      <div className="space-y-8">
-        <h3 className={`text-2xl font-bold ${sectionColor} border-b-2 ${sectionColor.replace('text-', 'border-')} pb-2`}>
-          {sectionTitle}
-        </h3>
-        
-        {Object.entries(groupedEvents).map(([ageCategory, genderGroups]) => (
-          <div key={ageCategory} className="bg-white rounded-lg shadow-sm p-6">
-            <h4 className="text-xl font-semibold text-[#D35D38] border-b-2 border-[#D35D38] pb-2 mb-6">
-              {ageCategory}
-            </h4>
-            
-            <div className="space-y-6">
-              {Object.entries(genderGroups).map(([gender, genderEvents]) => (
-                <div key={gender} className="space-y-4">
-                  <h5 className="text-lg font-medium text-[#2A2A2A] flex items-center">
-                    <span className="w-3 h-3 bg-[#D35D38] rounded-full mr-3"></span>
-                    {getGenderDisplayName(gender)}
-                  </h5>
-                  
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {genderEvents.map((event) => (
-                      <div key={event.id} className="bg-gray-50 rounded-lg p-4 border border-gray-200">
-                        <div className="flex items-start justify-between mb-3">
-                          <h6 className="font-semibold text-[#2A2A2A] text-sm">
-                            {event.name}
-                          </h6>
-                          <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-                            event.is_closed 
-                              ? 'bg-red-100 text-red-800' 
-                              : 'bg-green-100 text-green-800'
-                          }`}>
-                            {event.is_closed ? 'Closed' : 'Open'}
-                          </span>
-                        </div>
-                        
-                        <div className="space-y-2 text-xs text-[#5A5A5A]">
-                          <div className="flex justify-between">
-                            <span>Participants:</span>
-                            <span className="font-medium">{event.registrations_count}</span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span>Max:</span>
-                            <span className="font-medium">{event.event_type.participant_count}</span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  };
-
-  return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold text-[#2A2A2A]">Event Management</h3>
-        <button
-          onClick={fetchEvents}
-          className="bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600 transition-colors"
-        >
-          Refresh
-        </button>
-      </div>
-
-      {/* Loading State */}
-      {loading && (
-        <div className="flex justify-center items-center py-8">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#D35D38]"></div>
-        </div>
-      )}
-
-      {/* Error State */}
-      {error && (
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
-          <strong className="font-bold">Error!</strong>
-          <span className="block sm:inline"> {error}</span>
-          <button
-            onClick={fetchEvents}
-            className="mt-2 bg-[#D35D38] text-white px-4 py-2 rounded-lg hover:bg-[#B84A2E] transition-colors"
-          >
-            Retry
-          </button>
-        </div>
-      )}
-
-      {/* Individual Events Section */}
-      {renderEventSection(groupedIndividualEvents, 'Individual Events', 'text-blue-600')}
-
-      {/* Team Events Section */}
-      {renderEventSection(groupedTeamEvents, 'Team Events', 'text-green-600')}
-
-      {/* No Events Found */}
-      {!loading && !error && Object.keys(groupedIndividualEvents).length === 0 && Object.keys(groupedTeamEvents).length === 0 && (
-        <div className="text-center py-8">
-          <p className="text-[#5A5A5A]">No events found</p>
-        </div>
-      )}
-    </div>
-  );
-};
+// Event Management - now using reusable Schedule component
 
 const UserManagement = () => {
   const [users, setUsers] = useState([]);
@@ -747,6 +586,7 @@ const UserManagement = () => {
                           user.profile?.role_id === 5 ? 'bg-red-100 text-red-800' :
                           user.profile?.role_id === 3 ? 'bg-blue-100 text-blue-800' :
                           user.profile?.role_id === 2 ? 'bg-green-100 text-green-800' :
+                          user.profile?.role_id === 6 ? 'bg-amber-100 text-amber-800' :
                           'bg-gray-100 text-gray-800'
                         }`}>
                           {getRoleName(user.profile?.role_id)}
@@ -837,19 +677,61 @@ const UserManagement = () => {
                       >
                         Previous
                       </button>
-                      {Array.from({ length: pagination.totalPages }, (_, i) => i + 1).map((pageNum) => (
-                        <button
-                          key={pageNum}
-                          onClick={() => handlePageChange(pageNum)}
-                          className={`relative inline-flex items-center px-4 py-2 border text-sm font-medium ${
-                            pageNum === pagination.page
-                              ? 'z-10 bg-[#D35D38] border-[#D35D38] text-white'
-                              : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50'
-                          }`}
-                        >
-                          {pageNum}
-                        </button>
-                      ))}
+                      {(() => {
+                        const totalPages = pagination.totalPages;
+                        const currentPage = pagination.page;
+                        const pages = [];
+                        
+                        if (totalPages <= 7) {
+                          // Show all pages if 7 or less
+                          for (let i = 1; i <= totalPages; i++) pages.push(i);
+                        } else {
+                          // Always show first page
+                          pages.push(1);
+                          
+                          if (currentPage > 3) {
+                            pages.push('...');
+                          }
+                          
+                          // Show pages around current page
+                          const start = Math.max(2, currentPage - 1);
+                          const end = Math.min(totalPages - 1, currentPage + 1);
+                          
+                          for (let i = start; i <= end; i++) {
+                            if (!pages.includes(i)) pages.push(i);
+                          }
+                          
+                          if (currentPage < totalPages - 2) {
+                            pages.push('...');
+                          }
+                          
+                          // Always show last page
+                          if (!pages.includes(totalPages)) pages.push(totalPages);
+                        }
+                        
+                        return pages.map((pageNum, idx) => (
+                          pageNum === '...' ? (
+                            <span
+                              key={`ellipsis-${idx}`}
+                              className="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-500"
+                            >
+                              ...
+                            </span>
+                          ) : (
+                            <button
+                              key={pageNum}
+                              onClick={() => handlePageChange(pageNum)}
+                              className={`relative inline-flex items-center px-4 py-2 border text-sm font-medium ${
+                                pageNum === currentPage
+                                  ? 'z-10 bg-[#D35D38] border-[#D35D38] text-white'
+                                  : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50'
+                              }`}
+                            >
+                              {pageNum}
+                            </button>
+                          )
+                        ));
+                      })()}
                       <button
                         onClick={() => handlePageChange(pagination.page + 1)}
                         disabled={pagination.page === pagination.totalPages}
@@ -923,6 +805,8 @@ const UserManagement = () => {
 
 
 const ParticipantsManagement = () => {
+  const currentYear = new Date().getFullYear();
+  const [selectedYear, setSelectedYear] = useState(currentYear);
   const [selectedAge, setSelectedAge] = useState('0-5');
   const [selectedGender, setSelectedGender] = useState('MALE');
   const [selectedTemple, setSelectedTemple] = useState('ALL');
@@ -933,6 +817,12 @@ const ParticipantsManagement = () => {
   const [temples, setTemples] = useState([]);
   const [events, setEvents] = useState([]);
   const [allParticipants, setAllParticipants] = useState([]);
+
+  // Generate available years list (current year downwards)
+  const availableYears = [];
+  for (let y = Math.max(currentYear, 2026); y >= 2024; y--) {
+    availableYears.push(y);
+  }
 
   // Fetch all data when filters change
   useEffect(() => {
@@ -1005,22 +895,27 @@ const ParticipantsManagement = () => {
 
       const eventIds = getAllEventIds();
       
-      if (eventIds.length === 0) return;
-
-      // Build query parameters - only show APPROVED participants
-      const params = new URLSearchParams();
-      params.append('event_ids', eventIds.join(','));
-      params.append('status', 'ACCEPTED'); // Only show approved participants
-      if (selectedTemple !== 'ALL') {
-        params.append('temple_id', selectedTemple);
+      if (eventIds.length === 0) {
+        setAllParticipants([]);
+        return;
       }
 
       const data = await participantAPI.getAllParticipants({
         event_ids: eventIds.join(','),
         status: 'ACCEPTED', // Only show approved participants
+        year: selectedYear,
         ...(selectedTemple !== 'ALL' && { temple_id: selectedTemple })
       });
-      setAllParticipants(data);
+
+      // Ensure only participants registered in selectedYear are stored
+      const filteredData = Array.isArray(data)
+        ? data.filter(p => {
+            const regYear = p.year ? Number(p.year) : (p.created_at ? new Date(p.created_at).getFullYear() : null);
+            return regYear === Number(selectedYear);
+          })
+        : [];
+
+      setAllParticipants(filteredData);
     } catch (err) {
       console.error('Error fetching participants:', err);
       setError(err.message);
@@ -1029,11 +924,15 @@ const ParticipantsManagement = () => {
 
   useEffect(() => {
     fetchParticipants();
-  }, [events, selectedTemple]);
+  }, [events, selectedTemple, selectedYear]);
 
   // Get participants for a specific event
   const getParticipantsForEvent = (eventId) => {
-    return allParticipants.filter(p => p.event_id === eventId);
+    return allParticipants.filter(p => {
+      if (p.event_id !== eventId) return false;
+      const regYear = p.year ? Number(p.year) : (p.created_at ? new Date(p.created_at).getFullYear() : null);
+      return regYear === Number(selectedYear);
+    });
   };
 
   // Handle participant updates
@@ -1047,18 +946,34 @@ const ParticipantsManagement = () => {
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-semibold text-[#2A2A2A]">Participants Management</h3>
         <div className="text-sm text-[#5A5A5A]">
-          Total Approved Participants: {allParticipants.length}
+          Total Approved Participants ({selectedYear}): <span className="font-semibold text-[#D35D38]">{allParticipants.length}</span>
         </div>
       </div>
 
       {/* Filters */}
       <div className="bg-white rounded-lg shadow-sm p-6">
-        <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded-lg">
+        {/* <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded-lg">
           <p className="text-sm text-green-800">
             <span className="font-semibold">Note:</span> Only approved participants are displayed in this view.
           </p>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        </div> */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          {/* Year Filter */}
+          <div className="flex flex-col">
+            <label className="mb-2 text-[#2A2A2A] font-medium">Year</label>
+            <select 
+              className="p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent bg-white font-medium text-[#2A2A2A]"
+              value={selectedYear}
+              onChange={(e) => setSelectedYear(parseInt(e.target.value))}
+            >
+              {availableYears.map((yearOption) => (
+                <option key={yearOption} value={yearOption}>
+                  {yearOption} {yearOption === currentYear ? '(Current Year)' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Age Category Filter */}
           <div className="flex flex-col">
             <label className="mb-2 text-[#2A2A2A] font-medium">Age Category</label>
@@ -1122,8 +1037,11 @@ const ParticipantsManagement = () => {
           <div className="flex items-end">
             <button
               onClick={fetchParticipants}
-              className="w-full bg-[#D35D38] text-white px-4 py-2 rounded-lg hover:bg-[#B84A2E] transition-colors"
+              className="w-full bg-[#D35D38] text-white px-4 py-3 rounded-lg hover:bg-[#B84A2E] transition-colors font-medium flex items-center justify-center gap-2"
             >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
               Refresh
             </button>
           </div>
@@ -1164,6 +1082,9 @@ const ParticipantsManagement = () => {
                       participants={getParticipantsForEvent(event.id)}
                       onParticipantsUpdate={handleParticipantsUpdate}
                       isAdmin={true}
+                      ageCategory={ageCategory}
+                      gender={gender}
+                      year={selectedYear}
                     />
                   ))}
                 </div>
@@ -1181,14 +1102,36 @@ const ParticipantsManagement = () => {
 };
 
 const TeamsManagement = () => {
+  const currentYear = new Date().getFullYear();
+  const [selectedYear, setSelectedYear] = useState(currentYear);
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [userDetails, setUserDetails] = useState({});
+  const [showTeamModal, setShowTeamModal] = useState(false);
+  const [selectedTemple, setSelectedTemple] = useState(null);
+  const [teamMembers, setTeamMembers] = useState([]);
+  
+  // Available years list (current year downwards)
+  const availableYears = [];
+  for (let y = Math.max(currentYear, 2026); y >= 2024; y--) {
+    availableYears.push(y);
+  }
+  
+  // Batch data for mixed team members (keyed by team registration ID)
+  const [mixedTeamBatchData, setMixedTeamBatchData] = useState({});
+  
+  // Heat generation state
+  const [showHeatModal, setShowHeatModal] = useState(false);
+  const [showFinalHeatModal, setShowFinalHeatModal] = useState(false);
+  const [generatedHeats, setGeneratedHeats] = useState([]);
+  const [selectedEventForHeat, setSelectedEventForHeat] = useState(null);
+  const [laneCount, setLaneCount] = useState(8);
+  const [finalHeatTeams, setFinalHeatTeams] = useState([]);
 
   useEffect(() => {
     fetchTeamsData();
-  }, []);
+  }, [selectedYear]);
 
   // Fetch user details for team members
   const fetchUserDetails = async (userIds) => {
@@ -1249,12 +1192,23 @@ const TeamsManagement = () => {
         throw new Error('No authentication token found. Please log in again.');
       }
 
-      const data = await teamAPI.getAllTeams();
+      const data = await teamAPI.getAllTeams({ year: selectedYear });
       if (!data.teams) {
         throw new Error('Invalid response format: teams data not found');
       }
       
-      setTeams(data.teams);
+      // Ensure only teams registered in selectedYear are stored
+      const filteredTeams = Array.isArray(data.teams)
+        ? data.teams.filter(t => {
+            const teamYear = t.year ? Number(t.year) : (t.created_at ? new Date(t.created_at).getFullYear() : null);
+            return teamYear === Number(selectedYear);
+          })
+        : [];
+
+      setTeams(filteredTeams);
+      
+      // Batch fetch mixed team member data
+      await fetchMixedTeamBatchData(filteredTeams);
     } catch (err) {
       console.error('Error fetching teams data:', err);
       setError(err.message);
@@ -1262,15 +1216,292 @@ const TeamsManagement = () => {
       setLoading(false);
     }
   };
+  
+  // Fetch batch data for all mixed team events
+  const fetchMixedTeamBatchData = async (teamsData) => {
+    try {
+      // Find mixed events and collect all team registration IDs
+      const mixedTeamIds = teamsData
+        .filter(team => team.event?.gender === 'MIXED')
+        .map(team => team.id)
+        .filter(id => id);
+      
+      if (mixedTeamIds.length === 0) {
+        return;
+      }
+      
+      console.log('Batch fetching data for', mixedTeamIds.length, 'mixed team registrations');
+      
+      // Fetch all data in a single batch call
+      const batchData = await eventAPI.getBatchTeamData(mixedTeamIds);
+      setMixedTeamBatchData(batchData);
+      
+      console.log('Batch fetch complete for mixed teams');
+    } catch (error) {
+      console.error('Error fetching mixed team batch data:', error);
+      // Don't fail silently - set empty object so rows show as loaded but empty
+      setMixedTeamBatchData({});
+    }
+  };
+
+  // Fetch lane count setting
+  useEffect(() => {
+    const fetchLaneCount = async () => {
+      try {
+        const setting = await systemAPI.getSetting('lane_count');
+        if (setting && setting.value) {
+          setLaneCount(parseInt(setting.value) || 8);
+        }
+      } catch (error) {
+        console.error('Error fetching lane count:', error);
+        setLaneCount(8); // Default to 8 lanes
+      }
+    };
+    fetchLaneCount();
+  }, []);
+
+  // Check if event is a relay event (supports heat generation)
+  const isRelayEvent = (eventName) => {
+    const name = eventName?.toLowerCase() || '';
+    return name.includes('relay') || name.includes('100 x 4') || name.includes('4x100') || name.includes('50 x 2');
+  };
+
+  // Generate heats for relay events (same logic as backend)
+  const generateHeatsForEvent = (event) => {
+    // Get all accepted teams from all temples for this event
+    const allTeams = event.temples.flatMap(temple => 
+      temple.teams.filter(team => team.status === 'ACCEPTED').map(team => ({
+        ...team,
+        temple_name: temple.temple_name,
+        temple_id: temple.temple_id,
+        temple_code: temple.temple_code,
+        members: mixedTeamBatchData[team.id]?.participants || []
+      }))
+    );
+
+    const totalTeams = allTeams.length;
+    if (totalTeams === 0) {
+      return [];
+    }
+
+    let heatSizes = [];
+
+    // Heat size calculation (using lane_count from settings)
+    if (totalTeams <= laneCount) {
+      // Single heat
+      heatSizes.push(totalTeams);
+    } else if (totalTeams < 16) {
+      // Case 1: less than 2 complete heats
+      let half = Math.floor(totalTeams / 2);
+      let remaining = totalTeams - half;
+      heatSizes.push(Math.max(half, remaining));
+      heatSizes.push(Math.min(half, remaining));
+    } else {
+      // Case 2: more than 3 full heats possible
+      let remaining = totalTeams;
+
+      // Add all full heats except the last few
+      while (remaining > laneCount * 3) {
+        heatSizes.push(laneCount);
+        remaining -= laneCount;
+      }
+
+      // Distribute remaining teams equally
+      let numHeatsLeft = Math.ceil(remaining / laneCount);
+      let baseSize = Math.floor(remaining / numHeatsLeft);
+      let extra = remaining % numHeatsLeft;
+
+      for (let i = 0; i < numHeatsLeft; i++) {
+        heatSizes.push(baseSize + (i < extra ? 1 : 0));
+      }
+    }
+
+    // Initialize heat containers
+    const heats = heatSizes.map((size, index) => ({
+      id: index + 1,
+      teams: [],
+      laneCount: size
+    }));
+
+    // Group teams by temple
+    const templeGroups = {};
+    allTeams.forEach(team => {
+      const temple = team.temple_name;
+      if (!templeGroups[temple]) {
+        templeGroups[temple] = [];
+      }
+      templeGroups[temple].push(team);
+    });
+
+    // Team distribution with temple separation logic
+    if (heats.length === 1) {
+      // No temple separation needed - place all teams in single heat
+      heats[0].teams = [...allTeams];
+    } else {
+      let remainingTeams = [...allTeams];
+      
+      // Get temples with 3+ teams that need separation
+      const templesNeedingSeparation = Object.entries(templeGroups)
+        .filter(([temple, templeTeams]) => templeTeams.length >= 3)
+        .map(([temple, templeTeams]) => ({ temple, teams: templeTeams }));
+
+      // Sort temples by team count (descending) for better distribution
+      templesNeedingSeparation.sort((a, b) => b.teams.length - a.teams.length);
+
+      // First, distribute teams from temples that need separation
+      templesNeedingSeparation.forEach(({ temple, teams: templeTeams }) => {
+        // Remove these teams from remaining list
+        remainingTeams = remainingTeams.filter(t => t.temple_name !== temple);
+        
+        if (heats.length === 2) {
+          // 2 heats: Place 2 in heat with more teams, rest in heat with fewer
+          const heat1Count = heats[0].teams.length;
+          const heat2Count = heats[1].teams.length;
+          
+          const largerHeatIndex = heat1Count >= heat2Count ? 0 : 1;
+          const smallerHeatIndex = heat1Count >= heat2Count ? 1 : 0;
+          
+          templeTeams.forEach((team, index) => {
+            if (index < 2) {
+              heats[largerHeatIndex].teams.push(team);
+            } else {
+              heats[smallerHeatIndex].teams.push(team);
+            }
+          });
+        } else if (heats.length >= 3) {
+          // 3+ heats: Distribute temple teams across different heats
+          templeTeams.forEach((team, index) => {
+            const targetHeatIndex = index % heats.length;
+            heats[targetHeatIndex].teams.push(team);
+          });
+        }
+      });
+
+      // Then, distribute remaining teams using round-robin
+      let currentHeatIndex = 0;
+      remainingTeams.forEach(team => {
+        while (heats[currentHeatIndex % heats.length].teams.length >= heatSizes[currentHeatIndex % heats.length]) {
+          currentHeatIndex++;
+        }
+        
+        const targetHeatIndex = currentHeatIndex % heats.length;
+        heats[targetHeatIndex].teams.push(team);
+        currentHeatIndex++;
+      });
+    }
+
+    // Set final laneCount based on actual teams
+    heats.forEach(heat => {
+      heat.laneCount = heat.teams.length;
+    });
+
+    return heats;
+  };
+
+  // Handle generate heats button click
+  const handleGenerateHeats = (event) => {
+    setSelectedEventForHeat(event);
+    const heats = generateHeatsForEvent(event);
+    setGeneratedHeats(heats);
+    setShowHeatModal(true);
+  };
+
+  // Handle final heat modal
+  const handleOpenFinalHeatModal = (event) => {
+    setSelectedEventForHeat(event);
+    // Get all accepted teams for final heat selection
+    const allTeams = event.temples.flatMap(temple => 
+      temple.teams.filter(team => team.status === 'ACCEPTED').map(team => ({
+        ...team,
+        temple_name: temple.temple_name,
+        temple_id: temple.temple_id,
+        temple_code: temple.temple_code,
+        members: mixedTeamBatchData[team.id]?.participants || [],
+        selected: false
+      }))
+    );
+    setFinalHeatTeams(allTeams);
+    setShowFinalHeatModal(true);
+  };
+
+  // Toggle team selection for final heat
+  const toggleFinalHeatTeamSelection = (teamId) => {
+    setFinalHeatTeams(prev => prev.map(team => 
+      team.id === teamId ? { ...team, selected: !team.selected } : team
+    ));
+  };
+
+  // Generate final heat with selected teams
+  const generateFinalHeat = () => {
+    const selectedTeams = finalHeatTeams.filter(team => team.selected);
+    if (selectedTeams.length === 0) {
+      alert('Please select at least one team for the final heat');
+      return;
+    }
+    
+    const finalHeat = [{
+      id: 'Final',
+      teams: selectedTeams,
+      laneCount: selectedTeams.length,
+      isFinal: true
+    }];
+    
+    setGeneratedHeats(finalHeat);
+    setShowFinalHeatModal(false);
+    setShowHeatModal(true);
+  };
+
+  // Print heats
+  const handlePrintHeats = () => {
+    const printContent = document.getElementById('heat-print-content');
+    if (!printContent) return;
+
+    const printWindow = window.open('', '_blank');
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Heat Schedule - ${selectedEventForHeat?.eventName || 'Relay Event'}</title>
+          <style>
+            body { font-family: Arial, sans-serif; padding: 20px; }
+            h1 { text-align: center; color: #D35D38; margin-bottom: 10px; }
+            h2 { text-align: center; color: #2A2A2A; margin-bottom: 20px; font-size: 16px; }
+            .heat-container { margin-bottom: 30px; page-break-inside: avoid; }
+            .heat-header { background: #D35D38; color: white; padding: 10px 15px; border-radius: 8px 8px 0 0; }
+            .heat-header h3 { margin: 0; font-size: 18px; }
+            .heat-header span { font-size: 12px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 0; }
+            th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
+            th { background: #f5f5f5; font-weight: bold; }
+            .lane-number { font-weight: bold; color: #D35D38; text-align: center; }
+            .temple-name { font-weight: 600; }
+            .member-list { font-size: 12px; color: #666; }
+            @media print {
+              .heat-container { page-break-inside: avoid; }
+            }
+          </style>
+        </head>
+        <body>
+          <h1>${selectedEventForHeat?.eventName || 'Relay Event'}</h1>
+          <h2>${selectedEventForHeat?.gender === 'MIXED' ? 'Mixed Gender' : selectedEventForHeat?.gender} • ${selectedEventForHeat?.ageCategory?.name || 'All Ages'}</h2>
+          ${printContent.innerHTML}
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+    printWindow.print();
+  };
 
   // Group teams by event
   const groupTeamsByEvent = () => {
     const grouped = {};
     teams.forEach(team => {
-      const eventKey = `${team.event?.event_type?.name || 'Unknown Event'}`;
+      // Create a unique key that includes gender to separate male/female events
+      const eventKey = `${team.event?.event_type?.name || 'Unknown Event'}_${team.event?.gender || 'UNKNOWN'}_${team.event?.age_category?.id || 'unknown'}`;
+      
       if (!grouped[eventKey]) {
         grouped[eventKey] = {
-          eventName: eventKey,
+          eventName: team.event?.event_type?.name || 'Unknown Event',
           eventType: team.event?.event_type,
           ageCategory: team.event?.age_category,
           gender: team.event?.gender,
@@ -1288,7 +1519,6 @@ const TeamsManagement = () => {
         grouped[eventKey].temples.push({
           temple_id: team.temple_id,
           temple_name: team.temple?.name || 'Unknown Temple',
-          temple_code: team.temple?.code || '',
           teams: [team],
           totalMembers: team.member_count || 0,
           totalPoints: team.event_result?.points || 0,
@@ -1308,9 +1538,9 @@ const TeamsManagement = () => {
       });
     });
     
-    // Sort events by gender order: MALE first, then FEMALE, then ALL
+    // Sort events by gender order: MALE first, then FEMALE, then MIXED
     const sortedEvents = Object.values(grouped).sort((a, b) => {
-      const genderOrder = { 'MALE': 1, 'FEMALE': 2, 'ALL': 3 };
+      const genderOrder = { 'MALE': 1, 'FEMALE': 2, 'MIXED': 3 };
       const aOrder = genderOrder[a.gender] || 4;
       const bOrder = genderOrder[b.gender] || 4;
       
@@ -1333,21 +1563,78 @@ const TeamsManagement = () => {
   };
 
   const groupedEvents = groupTeamsByEvent();
+
+  // Handle View Teams modal
+  const handleViewTeams = async (temple) => {
+    setSelectedTemple(temple);
+    setShowTeamModal(true);
+    
+    // Fetch team member details for all teams in this temple
+    const allTeamMembers = [];
+    for (const team of temple.teams) {
+      const members = await getTeamMemberDetails(team);
+      allTeamMembers.push(...members.map(member => ({
+        ...member,
+        team_id: team.id,
+        team_status: team.status,
+        team_points: team.event_result?.points || 0
+      })));
+    }
+    setTeamMembers(allTeamMembers);
+  };
+
+  const handleCloseTeamModal = () => {
+    setShowTeamModal(false);
+    setSelectedTemple(null);
+    setTeamMembers([]);
+  };
+
  // Teams management//
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h3 className="text-2xl font-bold text-[#2A2A2A] mb-2">Teams Management</h3>
+          <h3 className="text-2xl font-bold text-[#2A2A2A] mb-1">Teams Management</h3>
           <p className="text-[#5A5A5A]">View team registrations grouped by events and temples</p>
         </div>
-        <button
-          onClick={fetchTeamsData}
-          className="bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600 transition-colors"
-        >
-          Refresh
-        </button>
+        <div className="text-sm text-[#5A5A5A]">
+          Total Registered Teams ({selectedYear}): <span className="font-semibold text-[#D35D38] text-base">{teams.length}</span>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="bg-white rounded-lg shadow-sm p-6">
+        <div className="flex flex-col sm:flex-row sm:items-end gap-4">
+          {/* Year Filter */}
+          <div className="flex flex-col flex-1 sm:max-w-xs">
+            <label className="mb-2 text-[#2A2A2A] font-medium">Registration Year</label>
+            <select 
+              className="p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent bg-white font-medium text-[#2A2A2A]"
+              value={selectedYear}
+              onChange={(e) => setSelectedYear(parseInt(e.target.value))}
+            >
+              {availableYears.map((yearOption) => (
+                <option key={yearOption} value={yearOption}>
+                  {yearOption} {yearOption === currentYear ? '(Current Year)' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Refresh Button */}
+          <div className="flex items-end">
+            <button
+              onClick={fetchTeamsData}
+              className="bg-[#D35D38] text-white px-5 py-3 rounded-lg hover:bg-[#B84A2E] transition-colors font-medium flex items-center justify-center gap-2"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              Refresh
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Loading State */}
@@ -1365,7 +1652,7 @@ const TeamsManagement = () => {
           <span className="block sm:inline"> {error}</span>
           <button
             onClick={fetchTeamsData}
-            className="mt-2 bg-red-600 text-white px-3 py-1 rounded text-sm hover:bg-red-700"
+            className="mt-2 bg-[#D35D38] text-white px-3 py-1 rounded text-sm hover:bg-[#B84A2E]"
           >
             Retry
           </button>
@@ -1380,14 +1667,14 @@ const TeamsManagement = () => {
               // Group events by gender category
               const maleEvents = groupedEvents.filter(event => event.gender === 'MALE');
               const femaleEvents = groupedEvents.filter(event => event.gender === 'FEMALE');
-              const allEvents = groupedEvents.filter(event => event.gender === 'ALL');
+              const mixedEvents = groupedEvents.filter(event => event.gender === 'MIXED');
               
               return (
                 <>
                   {/* Male Events */}
                   {maleEvents.length > 0 && (
                     <div className="space-y-6">
-                      <div className="bg-gradient-to-r from-blue-600 to-blue-800 px-6 py-3 rounded-lg">
+                      <div className="bg-gradient-to-r from-[#D35D38] to-[#B84A2E] px-6 py-3 rounded-lg">
                         <h3 className="text-xl font-bold text-white flex items-center">
                           <span className="mr-2">👨</span>
                           Male Events ({maleEvents.length})
@@ -1396,11 +1683,11 @@ const TeamsManagement = () => {
                       {maleEvents.map((event, eventIndex) => (
                         <div key={`male-${eventIndex}`} className="bg-white rounded-2xl shadow-xl overflow-hidden">
                           {/* Event Header */}
-                          <div className="bg-gradient-to-r from-blue-600 to-purple-600 px-6 py-4">
+                          <div className="bg-gradient-to-r from-[#D35D38] to-[#B84A2E] px-6 py-4">
                             <div className="flex items-center justify-between">
                               <div>
                                 <h4 className="text-xl font-bold text-white">{event.eventName}</h4>
-                                <div className="flex items-center space-x-4 mt-1 text-blue-100">
+                                <div className="flex items-center space-x-4 mt-1 text-[#F8DFBE]">
                                   <span className="text-sm">
                                     {event.ageCategory?.name || 'All Ages'} • Male
                                   </span>
@@ -1409,9 +1696,30 @@ const TeamsManagement = () => {
                                   </span>
                                 </div>
                               </div>
-                              <div className="text-right text-blue-100">
-                                <div className="text-2xl font-bold">{event.temples.length}</div>
-                                <div className="text-sm">Temples</div>
+                              <div className="flex items-center space-x-4">
+                                {/* Heat Generation Buttons for Relay Events */}
+                                {isRelayEvent(event.eventName) && (
+                                  <div className="flex space-x-2">
+                                    <button
+                                      onClick={() => handleGenerateHeats(event)}
+                                      className="bg-white text-[#D35D38] px-3 py-1.5 rounded-lg font-semibold text-sm hover:bg-gray-100 transition flex items-center space-x-1"
+                                    >
+                                      <span>🏃</span>
+                                      <span>Generate Heats</span>
+                                    </button>
+                                    <button
+                                      onClick={() => handleOpenFinalHeatModal(event)}
+                                      className="bg-yellow-400 text-yellow-900 px-3 py-1.5 rounded-lg font-semibold text-sm hover:bg-yellow-300 transition flex items-center space-x-1"
+                                    >
+                                      <span>🏆</span>
+                                      <span>Final Heat</span>
+                                    </button>
+                                  </div>
+                                )}
+                                <div className="text-right text-[#F8DFBE]">
+                                  <div className="text-2xl font-bold">{event.temples.length}</div>
+                                  <div className="text-sm">Temples</div>
+                                </div>
                               </div>
                             </div>
                           </div>
@@ -1423,8 +1731,8 @@ const TeamsManagement = () => {
                                 <tr>
                                   <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">SL.NO</th>
                                   <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Temple Name</th>
-                                  <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Temple Code</th>
-                                  <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Teams</th>
+                                  {/* <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Temple Code</th> */}
+                                  {/* <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Teams</th> */}
                                   <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Total Members</th>
                                   <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Status Breakdown</th>
                                   <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Total Points</th>
@@ -1433,15 +1741,15 @@ const TeamsManagement = () => {
                               </thead>
                               <tbody className="bg-white divide-y divide-gray-100">
                                 {event.temples.map((temple, templeIndex) => (
-                                  <tr key={temple.temple_id} className="hover:bg-blue-50 transition">
-                                    <td className="px-6 py-4 font-semibold text-blue-900">{templeIndex + 1}</td>
+                                  <tr key={temple.temple_id} className="hover:bg-orange-50 transition">
+                                    <td className="px-6 py-4 font-semibold text-[#D35D38]">{templeIndex + 1}</td>
                                     <td className="px-6 py-4">
-                                      <div className="font-semibold text-purple-800">{temple.temple_name}</div>
+                                      <div className="font-semibold text-[#2A2A2A]">{temple.temple_name}</div>
                                     </td>
-                                    <td className="px-6 py-4 text-gray-600">{temple.temple_code}</td>
-                                    <td className="px-6 py-4 text-center">
+                                    {/* <td className="px-6 py-4 text-gray-600">{temple.temple_code}</td> */}
+                                    {/* <td className="px-6 py-4 text-center">
                                       <div className="font-bold text-lg text-[#2A2A2A]">{temple.teams.length}</div>
-                                    </td>
+                                    </td> */}
                                     <td className="px-6 py-4 text-center">
                                       <div className="font-bold text-lg text-[#2A2A2A]">{temple.totalMembers}</div>
                                     </td>
@@ -1464,27 +1772,17 @@ const TeamsManagement = () => {
                                         )}
                                       </div>
                                     </td>
-                                    <td className="px-6 py-4 text-blue-700 font-bold text-lg">
+                                    <td className="px-6 py-4 text-[#D35D38] font-bold text-lg">
                                       {temple.totalPoints}
                                     </td>
                                     <td className="px-6 py-4">
                                       <div className="flex space-x-2">
                                         <button 
-                                          onClick={() => {
-                                            // TODO: Implement view teams functionality
-                                          }}
-                                          className="inline-block px-3 py-1 bg-blue-600 text-white rounded-lg shadow hover:bg-blue-700 transition font-semibold text-xs"
+                                          onClick={() => handleViewTeams(temple)}
+                                          className="inline-block px-3 py-1 bg-[#D35D38] text-white rounded-lg shadow hover:bg-[#B84A2E] transition font-semibold text-xs"
                                         >
                                           View Teams
-                                        </button>
-                                        <button 
-                                          onClick={() => {
-                                            // TODO: Implement temple details functionality
-                                          }}
-                                          className="inline-block px-3 py-1 bg-purple-600 text-white rounded-lg shadow hover:bg-purple-700 transition font-semibold text-xs"
-                                        >
-                                          Temple Details
-                                        </button>
+                                        </button>                                   
                                       </div>
                                     </td>
                                   </tr>
@@ -1500,7 +1798,7 @@ const TeamsManagement = () => {
                   {/* Female Events */}
                   {femaleEvents.length > 0 && (
                     <div className="space-y-6">
-                      <div className="bg-gradient-to-r from-pink-600 to-pink-800 px-6 py-3 rounded-lg">
+                      <div className="bg-gradient-to-r from-[#D35D38] to-[#B84A2E] px-6 py-3 rounded-lg">
                         <h3 className="text-xl font-bold text-white flex items-center">
                           <span className="mr-2">👩</span>
                           Female Events ({femaleEvents.length})
@@ -1509,11 +1807,11 @@ const TeamsManagement = () => {
                       {femaleEvents.map((event, eventIndex) => (
                         <div key={`female-${eventIndex}`} className="bg-white rounded-2xl shadow-xl overflow-hidden">
                           {/* Event Header */}
-                          <div className="bg-gradient-to-r from-pink-600 to-purple-600 px-6 py-4">
+                          <div className="bg-gradient-to-r from-[#D35D38] to-[#B84A2E] px-6 py-4">
                             <div className="flex items-center justify-between">
                               <div>
                                 <h4 className="text-xl font-bold text-white">{event.eventName}</h4>
-                                <div className="flex items-center space-x-4 mt-1 text-pink-100">
+                                <div className="flex items-center space-x-4 mt-1 text-[#F8DFBE]">
                                   <span className="text-sm">
                                     {event.ageCategory?.name || 'All Ages'} • Female
                                   </span>
@@ -1522,9 +1820,30 @@ const TeamsManagement = () => {
                                   </span>
                                 </div>
                               </div>
-                              <div className="text-right text-pink-100">
-                                <div className="text-2xl font-bold">{event.temples.length}</div>
-                                <div className="text-sm">Temples</div>
+                              <div className="flex items-center space-x-4">
+                                {/* Heat Generation Buttons for Relay Events */}
+                                {isRelayEvent(event.eventName) && (
+                                  <div className="flex space-x-2">
+                                    <button
+                                      onClick={() => handleGenerateHeats(event)}
+                                      className="bg-white text-[#D35D38] px-3 py-1.5 rounded-lg font-semibold text-sm hover:bg-gray-100 transition flex items-center space-x-1"
+                                    >
+                                      <span>🏃</span>
+                                      <span>Generate Heats</span>
+                                    </button>
+                                    <button
+                                      onClick={() => handleOpenFinalHeatModal(event)}
+                                      className="bg-yellow-400 text-yellow-900 px-3 py-1.5 rounded-lg font-semibold text-sm hover:bg-yellow-300 transition flex items-center space-x-1"
+                                    >
+                                      <span>🏆</span>
+                                      <span>Final Heat</span>
+                                    </button>
+                                  </div>
+                                )}
+                                <div className="text-right text-[#F8DFBE]">
+                                  <div className="text-2xl font-bold">{event.temples.length}</div>
+                                  <div className="text-sm">Temples</div>
+                                </div>
                               </div>
                             </div>
                           </div>
@@ -1546,10 +1865,10 @@ const TeamsManagement = () => {
                               </thead>
                               <tbody className="bg-white divide-y divide-gray-100">
                                 {event.temples.map((temple, templeIndex) => (
-                                  <tr key={temple.temple_id} className="hover:bg-pink-50 transition">
-                                    <td className="px-6 py-4 font-semibold text-blue-900">{templeIndex + 1}</td>
+                                  <tr key={temple.temple_id} className="hover:bg-orange-50 transition">
+                                    <td className="px-6 py-4 font-semibold text-[#D35D38]">{templeIndex + 1}</td>
                                     <td className="px-6 py-4">
-                                      <div className="font-semibold text-purple-800">{temple.temple_name}</div>
+                                      <div className="font-semibold text-[#2A2A2A]">{temple.temple_name}</div>
                                     </td>
                                     <td className="px-6 py-4 text-gray-600">{temple.temple_code}</td>
                                     <td className="px-6 py-4 text-center">
@@ -1577,27 +1896,17 @@ const TeamsManagement = () => {
                                         )}
                                       </div>
                                     </td>
-                                    <td className="px-6 py-4 text-blue-700 font-bold text-lg">
+                                    <td className="px-6 py-4 text-[#D35D38] font-bold text-lg">
                                       {temple.totalPoints}
                                     </td>
                                     <td className="px-6 py-4">
                                       <div className="flex space-x-2">
                                         <button 
-                                          onClick={() => {
-                                            // TODO: Implement view teams functionality
-                                          }}
-                                          className="inline-block px-3 py-1 bg-pink-600 text-white rounded-lg shadow hover:bg-pink-700 transition font-semibold text-xs"
+                                          onClick={() => handleViewTeams(temple)}
+                                          className="inline-block px-3 py-1 bg-[#D35D38] text-white rounded-lg shadow hover:bg-[#B84A2E] transition font-semibold text-xs"
                                         >
                                           View Teams
-                                        </button>
-                                        <button 
-                                          onClick={() => {
-                                            // TODO: Implement temple details functionality
-                                          }}
-                                          className="inline-block px-3 py-1 bg-purple-600 text-white rounded-lg shadow hover:bg-purple-700 transition font-semibold text-xs"
-                                        >
-                                          Temple Details
-                                        </button>
+                                        </button>                                        
                                       </div>
                                     </td>
                                   </tr>
@@ -1610,23 +1919,23 @@ const TeamsManagement = () => {
                     </div>
                   )}
 
-                  {/* Mixed/All Gender Events */}
-                  {allEvents.length > 0 && (
+                  {/* Mixed Gender Events */}
+                  {mixedEvents.length > 0 && (
                     <div className="space-y-6">
-                      <div className="bg-gradient-to-r from-green-600 to-green-800 px-6 py-3 rounded-lg">
+                      <div className="bg-gradient-to-r from-[#D35D38] to-[#B84A2E] px-6 py-3 rounded-lg">
                         <h3 className="text-xl font-bold text-white flex items-center">
                           <span className="mr-2">👥</span>
-                          Mixed Gender Events ({allEvents.length})
+                          Mixed Gender Events ({mixedEvents.length})
                         </h3>
                       </div>
-                      {allEvents.map((event, eventIndex) => (
+                      {mixedEvents.map((event, eventIndex) => (
                         <div key={`all-${eventIndex}`} className="bg-white rounded-2xl shadow-xl overflow-hidden">
                           {/* Event Header */}
-                          <div className="bg-gradient-to-r from-green-600 to-purple-600 px-6 py-4">
+                          <div className="bg-gradient-to-r from-[#D35D38] to-[#B84A2E] px-6 py-4">
                             <div className="flex items-center justify-between">
                               <div>
                                 <h4 className="text-xl font-bold text-white">{event.eventName}</h4>
-                                <div className="flex items-center space-x-4 mt-1 text-green-100">
+                                <div className="flex items-center space-x-4 mt-1 text-[#F8DFBE]">
                                   <span className="text-sm">
                                     {event.ageCategory?.name || 'All Ages'} • Mixed Gender
                                   </span>
@@ -1635,9 +1944,30 @@ const TeamsManagement = () => {
                                   </span>
                                 </div>
                               </div>
-                              <div className="text-right text-green-100">
-                                <div className="text-2xl font-bold">{event.temples.length}</div>
-                                <div className="text-sm">Temples</div>
+                              <div className="flex items-center space-x-4">
+                                {/* Heat Generation Buttons for Relay Events */}
+                                {isRelayEvent(event.eventName) && (
+                                  <div className="flex space-x-2">
+                                    <button
+                                      onClick={() => handleGenerateHeats(event)}
+                                      className="bg-white text-[#D35D38] px-3 py-1.5 rounded-lg font-semibold text-sm hover:bg-gray-100 transition flex items-center space-x-1"
+                                    >
+                                      <span>🏃</span>
+                                      <span>Generate Heats</span>
+                                    </button>
+                                    <button
+                                      onClick={() => handleOpenFinalHeatModal(event)}
+                                      className="bg-yellow-400 text-yellow-900 px-3 py-1.5 rounded-lg font-semibold text-sm hover:bg-yellow-300 transition flex items-center space-x-1"
+                                    >
+                                      <span>🏆</span>
+                                      <span>Final Heat</span>
+                                    </button>
+                                  </div>
+                                )}
+                                <div className="text-right text-[#F8DFBE]">
+                                  <div className="text-2xl font-bold">{event.temples.length}</div>
+                                  <div className="text-sm">Temples</div>
+                                </div>
                               </div>
                             </div>
                           </div>
@@ -1653,21 +1983,21 @@ const TeamsManagement = () => {
                                   <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Aadhar Numbers</th>
                                   <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Status</th>
                                   <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Points</th>
-                                  <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Actions</th>
+                                  {/* <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Actions</th> */}
                                 </tr>
                               </thead>
                               <tbody className="bg-white divide-y divide-gray-100">
                                 {event.temples.flatMap(temple => 
-                                  temple.teams.map((team, teamIndex) => (
-                                    <TeamMembersRow 
-                                      key={`${temple.temple_id}-${team.id}`}
-                                      team={team}
-                                      temple={temple}
-                                      index={teamIndex}
-                                      getTeamMemberDetails={getTeamMemberDetails}
-                                    />
-                                  ))
-                                )}
+                                  temple.teams.map(team => ({ team, temple }))
+                                ).map((item, index) => (
+                                  <TeamMembersRow 
+                                    key={`${item.temple.temple_id}-${item.team.id}`}
+                                    team={item.team}
+                                    temple={item.temple}
+                                    index={index}
+                                    batchTeamData={mixedTeamBatchData}
+                                  />
+                                ))}
                               </tbody>
                             </table>
                           </div>
@@ -1680,7 +2010,7 @@ const TeamsManagement = () => {
             })()
           ) : (
             <div className="text-center py-8 text-gray-500">
-              No team events found
+              No team events found for {selectedYear}
             </div>
           )}
         </div>
@@ -1695,8 +2025,8 @@ const TeamsManagement = () => {
                 <p className="text-sm font-medium text-[#5A5A5A]">Total Events</p>
                 <p className="text-2xl font-bold text-[#2A2A2A]">{groupedEvents.length}</p>
               </div>
-              <div className="w-12 h-12 bg-teal-100 rounded-lg flex items-center justify-center">
-                <span className="text-teal-600 text-xl">🏃</span>
+              <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center">
+                <span className="text-orange-600 text-xl">🏃</span>
               </div>
             </div>
           </div>
@@ -1707,8 +2037,8 @@ const TeamsManagement = () => {
                 <p className="text-sm font-medium text-[#5A5A5A]">Total Teams</p>
                 <p className="text-2xl font-bold text-[#2A2A2A]">{teams.length}</p>
               </div>
-              <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                <span className="text-green-600 text-xl">✅</span>
+              <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center">
+                <span className="text-orange-600 text-xl">✅</span>
               </div>
             </div>
           </div>
@@ -1721,8 +2051,8 @@ const TeamsManagement = () => {
                   {teams.reduce((sum, team) => sum + (team.member_count || 0), 0)}
                 </p>
               </div>
-              <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                <span className="text-blue-600 text-xl">👥</span>
+              <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center">
+                <span className="text-orange-600 text-xl">👥</span>
               </div>
             </div>
           </div>
@@ -1735,8 +2065,315 @@ const TeamsManagement = () => {
                   {teams.reduce((sum, team) => sum + (team.event_result?.points || 0), 0)}
                 </p>
               </div>
-              <div className="w-12 h-12 bg-yellow-100 rounded-lg flex items-center justify-center">
-                <span className="text-yellow-600 text-xl">🏆</span>
+              <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center">
+                <span className="text-orange-600 text-xl">🏆</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Team Members Modal */}
+      {showTeamModal && selectedTemple && (
+        <div className="fixed inset-0 flex items-center justify-center backdrop-blur-sm bg-white/10 z-50">
+          <div className="bg-white p-6 rounded shadow-lg min-w-[400px] max-w-4xl max-h-[80vh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-xl font-semibold text-[#2A2A2A]">
+                Team Members - {selectedTemple.temple_name}
+              </h2>
+              <button
+                onClick={handleCloseTeamModal}
+                className="text-gray-500 hover:text-gray-700 text-2xl font-bold"
+              >
+                ×
+              </button>
+            </div>
+            
+            <div className="mb-4 p-4 bg-gray-50 rounded-lg">
+              <div className="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                  <span className="font-medium text-[#5A5A5A]">Temple Code:</span>
+                  <span className="ml-2">{selectedTemple.temple_code}</span>
+                </div>
+                <div>
+                  <span className="font-medium text-[#5A5A5A]">Total Teams:</span>
+                  <span className="ml-2">{selectedTemple.teams.length}</span>
+                </div>
+                <div>
+                  <span className="font-medium text-[#5A5A5A]">Total Members:</span>
+                  <span className="ml-2">{selectedTemple.totalMembers}</span>
+                </div>
+                <div>
+                  <span className="font-medium text-[#5A5A5A]">Total Points:</span>
+                  <span className="ml-2">{selectedTemple.totalPoints}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="mb-4">
+              <h3 className="font-semibold text-[#2A2A2A] mb-3">Team Members ({teamMembers.length})</h3>
+              {teamMembers.length > 0 ? (
+                <div className="space-y-3">
+                  {teamMembers.map((member, index) => (
+                    <div key={member.id || index} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                      <div className="flex items-center space-x-3">
+                        <div className="w-8 h-8 bg-[#D35D38] text-white rounded-full flex items-center justify-center font-semibold text-sm">
+                          {index + 1}
+                        </div>
+                        <div>
+                          <p className="font-medium text-[#2A2A2A]">
+                            {member.profile?.first_name} {member.profile?.last_name}
+                          </p>
+                          <p className="text-sm text-[#5A5A5A]">
+                            Aadhar: {member.profile?.aadhar_number}
+                            {member.profile?.phone && ` • Phone: ${member.profile.phone}`}
+                            {member.profile?.email && ` • Email: ${member.profile.email}`}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right text-sm">
+                        <div className="text-[#5A5A5A]">
+                          {member.profile?.gender === 'M' ? 'Male' : 
+                           member.profile?.gender === 'F' ? 'Female' : 
+                           member.profile?.gender}
+                        </div>
+                        <div className="text-xs text-[#D35D38] font-semibold">
+                          Team #{member.team_id}
+                        </div>
+                        <div className="text-xs text-gray-500">
+                          {member.team_status}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8 text-[#5A5A5A]">
+                  <p>No team members found.</p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                onClick={handleCloseTeamModal}
+                className="bg-[#D35D38] text-white px-6 py-2 rounded hover:bg-[#B84A2E] transition"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Heat Generation Modal */}
+      {showHeatModal && selectedEventForHeat && (
+        <div className="fixed inset-0 flex items-center justify-center backdrop-blur-sm bg-black/30 z-50">
+          <div className="bg-white rounded-2xl shadow-2xl w-[90vw] max-w-5xl max-h-[90vh] overflow-hidden flex flex-col">
+            {/* Modal Header */}
+            <div className="bg-gradient-to-r from-[#D35D38] to-[#B84A2E] px-6 py-4 flex justify-between items-center">
+              <div>
+                <h2 className="text-xl font-bold text-white">
+                  {generatedHeats[0]?.isFinal ? '🏆 Final Heat' : '🏃 Generated Heats'}
+                </h2>
+                <p className="text-[#F8DFBE] text-sm">
+                  {selectedEventForHeat.eventName} • {selectedEventForHeat.gender === 'MIXED' ? 'Mixed Gender' : selectedEventForHeat.gender} • {selectedEventForHeat.ageCategory?.name || 'All Ages'}
+                </p>
+              </div>
+              <div className="flex items-center space-x-3">
+                <button
+                  onClick={handlePrintHeats}
+                  className="bg-white text-[#D35D38] px-4 py-2 rounded-lg font-semibold hover:bg-gray-100 transition flex items-center space-x-2"
+                >
+                  <span>🖨️</span>
+                  <span>Print</span>
+                </button>
+                <button
+                  onClick={() => setShowHeatModal(false)}
+                  className="text-white hover:text-gray-200 text-3xl font-bold leading-none"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Body */}
+            <div className="flex-1 overflow-y-auto p-6" id="heat-print-content">
+              {generatedHeats.length > 0 ? (
+                <div className="space-y-6">
+                  {generatedHeats.map((heat, heatIndex) => (
+                    <div key={heat.id} className="heat-container bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+                      <div className="heat-header bg-gradient-to-r from-[#D35D38] to-[#B84A2E] px-4 py-3 flex justify-between items-center">
+                        <h3 className="text-lg font-bold text-white">
+                          {heat.isFinal ? '🏆 Final Heat' : `Heat ${heat.id}`}
+                        </h3>
+                        <span className="text-[#F8DFBE] text-sm">
+                          {heat.teams.length} Team{heat.teams.length !== 1 ? 's' : ''} • {heat.laneCount} Lane{heat.laneCount !== 1 ? 's' : ''}
+                        </span>
+                      </div>
+                      <table className="min-w-full">
+                        <thead className="bg-gray-50">
+                          <tr>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase w-20">Lane</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Temple</th>
+                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase">Team Members</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                          {heat.teams.map((team, laneIndex) => (
+                            <tr key={team.id} className="hover:bg-orange-50">
+                              <td className="px-4 py-3 lane-number text-center">
+                                <span className="inline-flex items-center justify-center w-8 h-8 bg-[#D35D38] text-white rounded-full font-bold">
+                                  {laneIndex + 1}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="font-semibold text-[#2A2A2A] temple-name">{team.temple_name}</div>
+                                <div className="text-xs text-gray-500">{team.temple_code}</div>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="member-list space-y-1">
+                                  {team.members && team.members.length > 0 ? (
+                                    team.members.map((member, idx) => (
+                                      <div key={member.id || idx} className="text-sm">
+                                        <span className="font-medium text-[#2A2A2A]">
+                                          {member.first_name} {member.last_name || ''}
+                                        </span>
+                                        {member.gender && (
+                                          <span className="text-gray-500 ml-1">({member.gender})</span>
+                                        )}
+                                      </div>
+                                    ))
+                                  ) : (
+                                    <span className="text-gray-400 text-sm">No member details</span>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-12 text-gray-500">
+                  <p className="text-xl mb-2">No teams available for heat generation</p>
+                  <p className="text-sm">Only accepted teams can be assigned to heats</p>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="border-t border-gray-200 px-6 py-4 bg-gray-50 flex justify-between items-center">
+              <div className="text-sm text-gray-600">
+                Total: {generatedHeats.reduce((sum, heat) => sum + heat.teams.length, 0)} teams in {generatedHeats.length} heat{generatedHeats.length !== 1 ? 's' : ''}
+              </div>
+              <button
+                onClick={() => setShowHeatModal(false)}
+                className="bg-gray-500 text-white px-6 py-2 rounded-lg hover:bg-gray-600 transition"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Final Heat Selection Modal */}
+      {showFinalHeatModal && selectedEventForHeat && (
+        <div className="fixed inset-0 flex items-center justify-center backdrop-blur-sm bg-black/30 z-50">
+          <div className="bg-white rounded-2xl shadow-2xl w-[90vw] max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+            {/* Modal Header */}
+            <div className="bg-gradient-to-r from-[#D35D38] to-[#B84A2E] px-6 py-4 flex justify-between items-center">
+              <div>
+                <h2 className="text-xl font-bold text-white">🏆 Select Teams for Final Heat</h2>
+                <p className="text-[#F8DFBE] text-sm">
+                  {selectedEventForHeat.eventName} • {selectedEventForHeat.gender === 'MIXED' ? 'Mixed Gender' : selectedEventForHeat.gender}
+                </p>
+              </div>
+              <button
+                onClick={() => setShowFinalHeatModal(false)}
+                className="text-white hover:text-gray-200 text-3xl font-bold leading-none"
+              >
+                ×
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="flex-1 overflow-y-auto p-6">
+              <p className="text-gray-600 mb-4">
+                Select the teams that qualified for the final heat. You can select multiple teams.
+              </p>
+              
+              {finalHeatTeams.length > 0 ? (
+                <div className="space-y-3">
+                  {finalHeatTeams.map((team, index) => (
+                    <div 
+                      key={team.id}
+                      onClick={() => toggleFinalHeatTeamSelection(team.id)}
+                      className={`p-4 rounded-lg border-2 cursor-pointer transition-all ${
+                        team.selected 
+                          ? 'border-[#D35D38] bg-orange-50' 
+                          : 'border-gray-200 hover:border-gray-300 bg-white'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center space-x-4">
+                          <div className={`w-6 h-6 rounded border-2 flex items-center justify-center ${
+                            team.selected 
+                              ? 'border-[#D35D38] bg-[#D35D38]' 
+                              : 'border-gray-300'
+                          }`}>
+                            {team.selected && (
+                              <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                              </svg>
+                            )}
+                          </div>
+                          <div>
+                            <div className="font-semibold text-[#2A2A2A]">{team.temple_name}</div>
+                            <div className="text-sm text-gray-500">{team.temple_code}</div>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-sm text-gray-600">
+                            {team.members && team.members.length > 0 
+                              ? team.members.map(m => `${m.first_name} ${m.last_name || ''}`).join(', ')
+                              : 'No member details'
+                            }
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-12 text-gray-500">
+                  <p>No accepted teams available for selection</p>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="border-t border-gray-200 px-6 py-4 bg-gray-50 flex justify-between items-center">
+              <div className="text-sm text-gray-600">
+                {finalHeatTeams.filter(t => t.selected).length} of {finalHeatTeams.length} teams selected
+              </div>
+              <div className="flex space-x-3">
+                <button
+                  onClick={() => setShowFinalHeatModal(false)}
+                  className="bg-gray-500 text-white px-6 py-2 rounded-lg hover:bg-gray-600 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={generateFinalHeat}
+                  disabled={finalHeatTeams.filter(t => t.selected).length === 0}
+                  className="bg-[#D35D38] text-white px-6 py-2 rounded-lg hover:bg-[#B84A2E] transition disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Generate Final Heat
+                </button>
               </div>
             </div>
           </div>
@@ -1746,32 +2383,18 @@ const TeamsManagement = () => {
   );
 };
 
-const TeamMembersRow = ({ team, temple, index, getTeamMemberDetails }) => {
-  const [members, setMembers] = useState([]);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    loadTeamMembers();
-  }, [team.id]);
-
-  const loadTeamMembers = async () => {
-    setLoading(true);
-    try {
-      const memberDetails = await getTeamMemberDetails(team);
-      setMembers(memberDetails);
-    } catch (error) {
-      console.error('Error loading team members:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+const TeamMembersRow = ({ team, temple, index, batchTeamData }) => {
+  // Get data from pre-fetched batch data
+  const teamData = batchTeamData?.[team.id] || null;
+  const members = teamData?.participants || [];
+  const loading = !batchTeamData; // Loading if batch data not yet available
 
   return (
-    <tr className="hover:bg-green-50 transition">
-      <td className="px-6 py-4 font-semibold text-blue-900">{index + 1}</td>
+    <tr className="hover:bg-orange-50 transition">
+      <td className="px-6 py-4 font-semibold text-[#D35D38]">{index + 1}</td>
       <td className="px-6 py-4">
-        <div className="font-semibold text-gray-800">{temple.temple_name}</div>
-        <div className="text-sm text-gray-600">{temple.temple_code}</div>
+        <div className="font-semibold text-[#2A2A2A]">{temple.temple_name}</div>
+        {/* <div className="text-sm text-gray-600">{temple.temple_code}</div> */}
       </td>
       <td className="px-6 py-4">
         {loading ? (
@@ -1779,11 +2402,11 @@ const TeamMembersRow = ({ team, temple, index, getTeamMemberDetails }) => {
         ) : members.length > 0 ? (
           <div className="space-y-1">
             {members.map((member, idx) => (
-              <div key={member.id} className="text-sm">
-                <span className="font-medium text-gray-800">
-                  {member.profile?.first_name} {member.profile?.last_name}
+              <div key={member.id || idx} className="text-sm">
+                <span className="font-medium text-[#2A2A2A]">
+                  {member.first_name} {member.last_name}
                 </span>
-                <span className="text-gray-500 ml-2">({member.profile?.gender || 'N/A'})</span>
+                <span className="text-gray-500 ml-2">({member.gender || 'N/A'})</span>
               </div>
             ))}
           </div>
@@ -1802,8 +2425,8 @@ const TeamMembersRow = ({ team, temple, index, getTeamMemberDetails }) => {
         ) : members.length > 0 ? (
           <div className="space-y-1">
             {members.map((member, idx) => (
-              <div key={member.id} className="text-sm text-gray-600">
-                {member.profile?.aadhar_number || 'N/A'}
+              <div key={member.id || idx} className="text-sm text-gray-600">
+                {member.aadhar_number || 'N/A'}
               </div>
             ))}
           </div>
@@ -1825,908 +2448,204 @@ const TeamMembersRow = ({ team, temple, index, getTeamMemberDetails }) => {
           {team.status || 'PENDING'}
         </span>
       </td>
-      <td className="px-6 py-4 text-blue-700 font-bold text-lg">
+      <td className="px-6 py-4 text-[#D35D38] font-bold text-lg">
         {team.event_result?.points || 0}
       </td>
-      <td className="px-6 py-4">
+      {/* <td className="px-6 py-4">
         <div className="flex space-x-2">
           <button 
             onClick={() => {
               // TODO: Implement view team details functionality
             }}
-            className="inline-block px-3 py-1 bg-green-600 text-white rounded-lg shadow hover:bg-green-700 transition font-semibold text-xs"
+            className="inline-block px-3 py-1 bg-[#D35D38] text-white rounded-lg shadow hover:bg-[#B84A2E] transition font-semibold text-xs"
           >
             View Details
           </button>
-          <button 
-            onClick={() => {
-              // TODO: Implement edit team functionality
-            }}
-            className="inline-block px-3 py-1 bg-purple-600 text-white rounded-lg shadow hover:bg-purple-700 transition font-semibold text-xs"
-          >
-            Edit Team
-          </button>
         </div>
-      </td>
+      </td> */}
     </tr>
   );
 };
 
-// Temple management section//
-const TempleManagement = () => {
-  const [temples, setTemples] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+// Temple management section - now using reusable component
 
-  useEffect(() => {
-    fetchTempleData();
-  }, []);
 
-  const fetchTempleData = async () => {
-    setLoading(true);
-    setError(null);
-    
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        throw new Error('No authentication token found. Please log in again.');
-      }
-
-      const data = await templeAPI.getTempleManagement();
-      if (!data.temples) {
-        throw new Error('Invalid response format: temples data not found');
-      }
-      
-      setTemples(data.temples);
-    } catch (err) {
-      console.error('Error fetching temple data:', err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-2xl font-bold text-[#2A2A2A] mb-2">Temple Management</h3>
-          <p className="text-[#5A5A5A]">View and manage all temples and their statistics</p>
-        </div>
-        <button
-          onClick={fetchTempleData}
-          className="bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600 transition-colors"
-        >
-          Refresh
-        </button>
-      </div>
-
-      {/* Loading State */}
-      {loading && (
-        <div className="flex justify-center items-center py-8">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#D35D38]"></div>
-          <span className="ml-3 text-[#2A2A2A]">Loading temple data...</span>
-        </div>
-      )}
-
-      {/* Error State */}
-      {error && (
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
-          <strong className="font-bold">Error!</strong>
-          <span className="block sm:inline"> {error}</span>
-          <button
-            onClick={fetchTempleData}
-            className="mt-2 bg-red-600 text-white px-3 py-1 rounded text-sm hover:bg-red-700"
-          >
-            Retry
-          </button>
-        </div>
-      )}
-
-      {/* Temple Management Table */}
-      {!loading && !error && (
-        <div className="overflow-x-auto rounded-2xl shadow-xl bg-white">
-          <table className="min-w-full divide-y divide-blue-200">
-            <thead className="bg-gradient-to-r from-blue-600 to-purple-600">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-bold text-white uppercase tracking-wider">SL.NO</th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-white uppercase tracking-wider">Temple Name</th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-white uppercase tracking-wider">Total Points</th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-white uppercase tracking-wider">Participants</th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-white uppercase tracking-wider">Contact Info</th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-white uppercase tracking-wider">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-blue-100">
-              {temples.length > 0 ? (
-                temples.map((temple, idx) => (
-                  <tr key={temple.id} className="hover:bg-blue-50 transition">
-                    <td className="px-6 py-4 font-semibold text-blue-900">{idx + 1}</td>
-                    <td className="px-6 py-4">
-                      <div>
-                        <div className="font-semibold text-purple-800">{temple.name}</div>
-                        {temple.address && (
-                          <div className="text-sm text-gray-500">{temple.address}</div>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-blue-700 font-bold text-lg">{temple.total_points}</td>
-                    <td className="px-6 py-4">
-                      <div className="text-center">
-                        <div className="font-bold text-lg text-[#2A2A2A]">{temple.total_participants}</div>
-                        <div className="text-xs text-gray-500">Total</div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="text-sm">
-                        {/* Temple Contact Info */}
-                        {temple.contact_name && (
-                          <div className="mb-2">
-                            <div className="text-xs text-gray-500 font-medium">Temple Contact:</div>
-                            <div className="text-[#2A2A2A] font-medium">{temple.contact_name}</div>
-                            {temple.contact_phone && (
-                              <div className="text-blue-600">{temple.contact_phone}</div>
-                            )}
-                          </div>
-                        )}
-                        
-                        {/* Temple Admin Contact Info */}
-                        {temple.temple_admin && (
-                          <div>
-                            <div className="text-xs text-gray-500 font-medium">Temple Admin:</div>
-                            <div className="text-[#2A2A2A] font-medium">{temple.temple_admin.name}</div>
-                            {temple.temple_admin.email && (
-                              <div className="text-blue-600 text-xs">{temple.temple_admin.email}</div>
-                            )}
-                            {temple.temple_admin.phone && (
-                              <div className="text-blue-600 text-xs">{temple.temple_admin.phone}</div>
-                            )}
-                          </div>
-                        )}
-                        
-                        {/* Show message if no contact info available */}
-                        {!temple.contact_name && !temple.temple_admin && (
-                          <div className="text-gray-400 text-xs">No contact info available</div>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex space-x-2">
-                        <button 
-                          onClick={() => window.open(`/templedetailedreport/?temple_id=${temple.id}`, '_blank')}
-                          className="inline-block px-3 py-1 bg-blue-600 text-white rounded-lg shadow hover:bg-blue-700 transition font-semibold text-xs"
-                        >
-                          View Points
-                        </button>
-                        <button 
-                          onClick={() => window.open(`/participantslist/?temple_id=${temple.id}`, '_blank')}
-                          className="inline-block px-3 py-1 bg-purple-600 text-white rounded-lg shadow hover:bg-purple-700 transition font-semibold text-xs"
-                        >
-                          View All Participants
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan="6" className="px-6 py-8 text-center text-gray-500">
-                    No temples found
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Summary Cards */}
-      {!loading && !error && temples.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mt-8">
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Temples</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">{temples.length}</p>
-              </div>
-              <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                <span className="text-blue-600 text-xl">🏛️</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Participants</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">
-                  {temples.reduce((sum, temple) => sum + temple.total_participants, 0)}
-                </p>
-              </div>
-              <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                <span className="text-green-600 text-xl">👥</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Points</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">
-                  {temples.reduce((sum, temple) => sum + temple.total_points, 0)}
-                </p>
-              </div>
-              <div className="w-12 h-12 bg-yellow-100 rounded-lg flex items-center justify-center">
-                <span className="text-yellow-600 text-xl">🏆</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Accepted</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">
-                  {temples.reduce((sum, temple) => sum + temple.accepted_participants, 0)}
-                </p>
-              </div>
-              <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                <span className="text-purple-600 text-xl">✅</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
-
-// Results management section//
-const ResultsManagement = () => {
-  const [results, setResults] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [activeTab, setActiveTab] = useState('individual');
-
-  useEffect(() => {
-    fetchResults();
-  }, []);
-
-  const fetchResults = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const token = localStorage.getItem('token');
-      if (!token) {
-        throw new Error('No authentication token found');
-      }
-
-      const data = await eventAPI.getEventPerformance();
-      setResults(data);
-    } catch (err) {
-      console.error('Error fetching results:', err);
-      setError(err.message);
-      setResults([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Group results by event type
-  const individualEvents = results.filter(event => event.event_type?.type === 'INDIVIDUAL');
-  const teamEvents = results.filter(event => event.event_type?.type === 'TEAM');
-
-  // Group events by age category
-  const groupEventsByAgeCategory = (events) => {
-    const grouped = {};
-    events.forEach(event => {
-      const ageCategory = event.age_category?.name || 'Unknown';
-      if (!grouped[ageCategory]) {
-        grouped[ageCategory] = {
-          name: ageCategory,
-          fromAge: event.age_category?.from_age || 0,
-          events: []
-        };
-      }
-      grouped[ageCategory].events.push(event);
-    });
-
-    // Sort age categories by from_age
-    return Object.values(grouped).sort((a, b) => a.fromAge - b.fromAge);
-  };
-
-  const individualEventsByAge = groupEventsByAgeCategory(individualEvents);
-  const teamEventsByAge = groupEventsByAgeCategory(teamEvents);
-
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-2xl font-bold text-[#2A2A2A] mb-2">Results & Scoring</h3>
-          <p className="text-[#5A5A5A]">View and manage results for individual and team events</p>
-        </div>
-        <button
-          onClick={fetchResults}
-          className="bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600 transition-colors"
-        >
-          Refresh
-        </button>
-      </div>
-
-      {/* Loading State */}
-      {loading && (
-        <div className="flex justify-center items-center py-8">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#D35D38]"></div>
-          <span className="ml-3 text-[#2A2A2A]">Loading results...</span>
-        </div>
-      )}
-
-      {/* Error State */}
-      {error && (
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
-          <strong className="font-bold">Error!</strong>
-          <span className="block sm:inline"> {error}</span>
-          <button
-            onClick={fetchResults}
-            className="mt-2 bg-red-600 text-white px-3 py-1 rounded text-sm hover:bg-red-700"
-          >
-            Retry
-          </button>
-        </div>
-      )}
-
-      {/* Results Display */}
-      {!loading && !error && (
-        <div className="space-y-8">
-          {/* Individual Events Results */}
-          <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
-            <div className="bg-gradient-to-r from-blue-600 to-purple-600 px-6 py-4">
-              <h4 className="text-xl font-bold text-white flex items-center">
-                <span className="mr-2">🏃</span>
-                Individual Events Results ({individualEvents.length})
-              </h4>
-            </div>
-            
-            {individualEventsByAge.length > 0 ? (
-              <div className="space-y-8 p-6">
-                {individualEventsByAge.map((ageGroup) => (
-                  <div key={ageGroup.name} className="space-y-4">
-                    {/* Age Category Header */}
-                    <div className="bg-blue-50 border-l-4 border-blue-500 px-4 py-3">
-                      <h5 className="text-lg font-semibold text-blue-800">{ageGroup.name}</h5>
-                      <p className="text-sm text-blue-600">{ageGroup.events.length} event{ageGroup.events.length !== 1 ? 's' : ''}</p>
-                    </div>
-
-                    {/* Events in this age category */}
-                    {ageGroup.events.map((event) => (
-                      <div key={event.id} className="border border-gray-200 rounded-lg p-4 ml-4">
-                        <div className="flex items-center justify-between mb-4">
-                          <div>
-                            <h6 className="text-md font-semibold text-[#2A2A2A]">{event.event_type?.name}</h6>
-                            <div className="flex items-center space-x-4 text-sm text-[#5A5A5A]">
-                              <span>{event.gender}</span>
-                              <span>•</span>
-                              <span>{event.registrations?.length || 0} Participants</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Results Table */}
-                        {event.registrations && event.registrations.length > 0 ? (
-                          <div className="overflow-x-auto">
-                            <table className="min-w-full divide-y divide-gray-200">
-                              <thead className="bg-gray-50">
-                                <tr>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Rank</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Participant</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Temple</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Aadhar</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Points</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Status</th>
-                                </tr>
-                              </thead>
-                              <tbody className="bg-white divide-y divide-gray-100">
-                                {event.registrations
-                                  .filter(reg => reg.event_result)
-                                  .sort((a, b) => {
-                                    if (a.event_result?.rank === b.event_result?.rank) {
-                                      return (b.event_result?.points || 0) - (a.event_result?.points || 0);
-                                    }
-                                    const rankOrder = { 'FIRST': 1, 'SECOND': 2, 'THIRD': 3, 'NA': 4 };
-                                    return (rankOrder[a.event_result?.rank] || 5) - (rankOrder[b.event_result?.rank] || 5);
-                                  })
-                                  .map((registration, idx) => (
-                                    <tr key={registration.id} className="hover:bg-blue-50 transition">
-                                      <td className="px-4 py-3">
-                                        <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold ${
-                                          registration.event_result?.rank === 'FIRST' ? 'bg-yellow-100 text-yellow-800' :
-                                          registration.event_result?.rank === 'SECOND' ? 'bg-gray-100 text-gray-800' :
-                                          registration.event_result?.rank === 'THIRD' ? 'bg-orange-100 text-orange-800' :
-                                          'bg-gray-100 text-gray-600'
-                                        }`}>
-                                          {registration.event_result?.rank === 'FIRST' ? '🥇' :
-                                           registration.event_result?.rank === 'SECOND' ? '🥈' :
-                                           registration.event_result?.rank === 'THIRD' ? '🥉' : '-'}
-                                        </span>
-                                      </td>
-                                      <td className="px-4 py-3">
-                                        <div className="font-medium text-[#2A2A2A]">
-                                          {registration.user?.first_name} {registration.user?.last_name}
-                                        </div>
-                                      </td>
-                                      <td className="px-4 py-3 text-[#5A5A5A]">
-                                        {registration.user?.temple?.name || 'N/A'}
-                                      </td>
-                                      <td className="px-4 py-3 text-[#5A5A5A]">
-                                        {registration.user?.aadhar_number || 'N/A'}
-                                      </td>
-                                      <td className="px-4 py-3 font-bold text-blue-600">
-                                        {registration.event_result?.points || 0}
-                                      </td>
-                                      <td className="px-4 py-3">
-                                        <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                                          registration.status === 'ACCEPTED' ? 'bg-green-100 text-green-800' :
-                                          registration.status === 'PENDING' ? 'bg-yellow-100 text-yellow-800' :
-                                          'bg-red-100 text-red-800'
-                                        }`}>
-                                          {registration.status}
-                                        </span>
-                                      </td>
-                                    </tr>
-                                  ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        ) : (
-                          <div className="text-center py-4 text-gray-500">
-                            No results available for this event
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="p-6 text-center text-gray-500">
-                No individual events with results found
-              </div>
-            )}
-          </div>
-
-          {/* Team Events Results */}
-          <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
-            <div className="bg-gradient-to-r from-green-600 to-purple-600 px-6 py-4">
-              <h4 className="text-xl font-bold text-white flex items-center">
-                <span className="mr-2">🏃‍♂️🏃‍♀️</span>
-                Team Events Results ({teamEvents.length})
-              </h4>
-            </div>
-            
-            {teamEventsByAge.length > 0 ? (
-              <div className="space-y-8 p-6">
-                {teamEventsByAge.map((ageGroup) => (
-                  <div key={ageGroup.name} className="space-y-4">
-                    {/* Age Category Header */}
-                    <div className="bg-green-50 border-l-4 border-green-500 px-4 py-3">
-                      <h5 className="text-lg font-semibold text-green-800">{ageGroup.name}</h5>
-                      <p className="text-sm text-green-600">{ageGroup.events.length} event{ageGroup.events.length !== 1 ? 's' : ''}</p>
-                    </div>
-
-                    {/* Events in this age category */}
-                    {ageGroup.events.map((event) => (
-                      <div key={event.id} className="border border-gray-200 rounded-lg p-4 ml-4">
-                        <div className="flex items-center justify-between mb-4">
-                          <div>
-                            <h6 className="text-md font-semibold text-[#2A2A2A]">{event.event_type?.name}</h6>
-                            <div className="flex items-center space-x-4 text-sm text-[#5A5A5A]">
-                              <span>{event.gender}</span>
-                              <span>•</span>
-                              <span>{event.team_registrations?.length || 0} Teams</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Results Table */}
-                        {event.team_registrations && event.team_registrations.length > 0 ? (
-                          <div className="overflow-x-auto">
-                            <table className="min-w-full divide-y divide-gray-200">
-                              <thead className="bg-gray-50">
-                                <tr>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Rank</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Team ID</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Temple</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Members</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Points</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Status</th>
-                                </tr>
-                              </thead>
-                              <tbody className="bg-white divide-y divide-gray-100">
-                                {event.team_registrations
-                                  .filter(reg => reg.event_result)
-                                  .sort((a, b) => {
-                                    if (a.event_result?.rank === b.event_result?.rank) {
-                                      return (b.event_result?.points || 0) - (a.event_result?.points || 0);
-                                    }
-                                    const rankOrder = { 'FIRST': 1, 'SECOND': 2, 'THIRD': 3, 'NA': 4 };
-                                    return (rankOrder[a.event_result?.rank] || 5) - (rankOrder[b.event_result?.rank] || 5);
-                                  })
-                                  .map((registration, idx) => (
-                                    <tr key={registration.id} className="hover:bg-green-50 transition">
-                                      <td className="px-4 py-3">
-                                        <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold ${
-                                          registration.event_result?.rank === 'FIRST' ? 'bg-yellow-100 text-yellow-800' :
-                                          registration.event_result?.rank === 'SECOND' ? 'bg-gray-100 text-gray-800' :
-                                          registration.event_result?.rank === 'THIRD' ? 'bg-orange-100 text-orange-800' :
-                                          'bg-gray-100 text-gray-600'
-                                        }`}>
-                                          {registration.event_result?.rank === 'FIRST' ? '🥇' :
-                                           registration.event_result?.rank === 'SECOND' ? '🥈' :
-                                           registration.event_result?.rank === 'THIRD' ? '🥉' : '-'}
-                                        </span>
-                                      </td>
-                                      <td className="px-4 py-3">
-                                        <div className="font-medium text-[#2A2A2A]">
-                                          Team {registration.id}
-                                        </div>
-                                      </td>
-                                      <td className="px-4 py-3 text-[#5A5A5A]">
-                                        {registration.temple?.name || 'N/A'}
-                                      </td>
-                                      <td className="px-4 py-3 text-[#5A5A5A]">
-                                        {registration.member_user_ids ? registration.member_user_ids.split(',').length : 0} members
-                                      </td>
-                                      <td className="px-4 py-3 font-bold text-green-600">
-                                        {registration.event_result?.points || 0}
-                                      </td>
-                                      <td className="px-4 py-3">
-                                        <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                                          registration.status === 'ACCEPTED' ? 'bg-green-100 text-green-800' :
-                                          registration.status === 'PENDING' ? 'bg-yellow-100 text-yellow-800' :
-                                          'bg-red-100 text-red-800'
-                                        }`}>
-                                          {registration.status}
-                                        </span>
-                                      </td>
-                                    </tr>
-                                  ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        ) : (
-                          <div className="text-center py-4 text-gray-500">
-                            No results available for this event
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="p-6 text-center text-gray-500">
-                No team events with results found
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Summary Cards */}
-      {!loading && !error && results.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mt-8">
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Events</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">{results.length}</p>
-              </div>
-              <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                <span className="text-blue-600 text-xl">🏆</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Individual Events</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">{individualEvents.length}</p>
-              </div>
-              <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                <span className="text-green-600 text-xl">🏃</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Team Events</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">{teamEvents.length}</p>
-              </div>
-              <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                <span className="text-purple-600 text-xl">👥</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Results</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">
-                  {results.reduce((sum, event) => 
-                    sum + (event.registrations?.filter(r => r.event_result)?.length || 0) + 
-                    (event.team_registrations?.filter(r => r.event_result)?.length || 0), 0
-                  )}
-                </p>
-              </div>
-              <div className="w-12 h-12 bg-yellow-100 rounded-lg flex items-center justify-center">
-                <span className="text-yellow-600 text-xl">📊</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
-
-// Champions management section//
-const ChampionsManagement = () => {
-  const [champions, setChampions] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    fetchChampions();
-  }, []);
-
-  const fetchChampions = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const token = localStorage.getItem('token');
-      if (!token) {
-        throw new Error('No authentication token found');
-      }
-
-      const data = await reportAPI.getChampions();
-      setChampions(data);
-    } catch (err) {
-      console.error('Error fetching champions:', err);
-      setError(err.message);
-      setChampions([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center py-8">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#D35D38]"></div>
-        <span className="ml-3 text-[#2A2A2A]">Loading champions...</span>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
-        <strong className="font-bold">Error!</strong>
-        <span className="block sm:inline"> {error}</span>
-        <button
-          onClick={fetchChampions}
-          className="mt-2 bg-red-600 text-white px-3 py-1 rounded text-sm hover:bg-red-700"
-        >
-          Retry
-        </button>
-      </div>
-    );
-  }
-
-  if (!champions || champions.length === 0) {
-    return (
-      <div className="text-center py-8">
-        <p className="text-[#5A5A5A]">No champions data available yet.</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-2xl font-bold text-[#2A2A2A] mb-2">🏆 Champions</h3>
-          <p className="text-[#5A5A5A]">Top performers from all categories</p>
-        </div>
-        <button
-          onClick={fetchChampions}
-          className="bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600 transition-colors"
-        >
-          Refresh
-        </button>
-      </div>
-
-      {/* Champions by Category */}
-      <div className="space-y-8">
-        {champions.map((category, categoryIndex) => (
-          <div key={`${category.age_category}-${category.gender}`} className="bg-white rounded-lg shadow-sm overflow-hidden">
-            {/* Category Header */}
-            <div className="bg-gradient-to-r from-[#D35D38] to-[#B84A2E] px-6 py-4">
-              <h4 className="text-xl font-bold text-white">
-                {category.age_category} - {category.gender}
-              </h4>
-              <p className="text-[#F8DFBE] text-sm mt-1">
-                {category.total_participants} participants • {category.total_points_in_category} total points
-              </p>
-            </div>
-
-            {/* Champions List */}
-            <div className="p-6">
-              {category.champions && category.champions.length > 0 ? (
-                <div className="space-y-4">
-                  {category.champions.map((champion, championIndex) => (
-                    <div key={championIndex} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border border-gray-200">
-                      {/* Champion Info */}
-                      <div className="flex items-center space-x-4">
-                        {/* Rank Badge */}
-                        <div className="w-12 h-12 bg-[#D35D38] rounded-full flex items-center justify-center">
-                          <span className="text-white font-bold text-lg">🏆</span>
-                        </div>
-                        
-                        {/* Champion Details */}
-                        <div>
-                          <h5 className="text-lg font-semibold text-[#2A2A2A]">
-                            {champion.name}
-                          </h5>
-                          <div className="flex items-center space-x-4 text-sm text-[#5A5A5A]">
-                            <span>{champion.temple}</span>
-                            <span>•</span>
-                            <span>Aadhar: {champion.aadhar_number}</span>
-                            <span>•</span>
-                            <span>{champion.events ? champion.events.length : 0} events won</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Points */}
-                      <div className="text-right">
-                        <div className="text-2xl font-bold text-[#D35D38]">
-                          {champion.points}
-                        </div>
-                        <div className="text-sm text-[#5A5A5A]">points</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center py-8 text-gray-500">
-                  No champions found for this category
-                </div>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Summary Cards */}
-      {champions.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mt-8">
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Categories</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">{champions.length}</p>
-              </div>
-              <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                <span className="text-blue-600 text-xl">🏆</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Champions</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">
-                  {champions.reduce((sum, category) => sum + (category.champions ? category.champions.length : 0), 0)}
-                </p>
-              </div>
-              <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                <span className="text-green-600 text-xl">👑</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Participants</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">
-                  {champions.reduce((sum, category) => sum + category.total_participants, 0)}
-                </p>
-              </div>
-              <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                <span className="text-purple-600 text-xl">👥</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Points</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">
-                  {champions.reduce((sum, category) => sum + category.total_points_in_category, 0)}
-                </p>
-              </div>
-              <div className="w-12 h-12 bg-yellow-100 rounded-lg flex items-center justify-center">
-                <span className="text-yellow-600 text-xl">📊</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
 
 // System settings section//
+// Define the settings we want to display
+const SETTING_KEYS = [
+  'lane_count',
+  'AGE_CALC_CUTOFF_DATE',
+  'HOST_TEMPLE',
+  'SEASON',
+  'EVENT_DATE',
+  'REG_LAST_DATE_TEAM',
+  'REG_LAST_DATE_INDIVIDUAL',
+  'LAST_DATE_STATUS_UPDATE'
+];
+
 const SystemSettings = () => {
-  const [settings, setSettings] = useState({
-    hostTempleName: 'MULKI',
-    eventDate: '2025-12-28',
-    season: 'season33',
-    cutoffDate: '2025-12-28',
-    contact: {
-      name: '',
-      email: '',
-      phone: '',
-      address: ''
-    }
-  });
+
+  const [settings, setSettings] = useState({});
   const [loading, setLoading] = useState(false);
+  const [fetching, setFetching] = useState(true);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState(null);
+
+  // Helper function to determine input type
+  const getInputType = (key) => {
+    if (key.includes('DATE') || key === 'EVENT_DATE') {
+      return 'date';
+    }
+    if (key === 'lane_count') {
+      return 'number';
+    }
+    return 'text';
+  };
+
+  // Helper function to format date for HTML date input (YYYY-MM-DD)
+  const formatDateForInput = (dateValue) => {
+    if (!dateValue) return '';
+    // If it's already in YYYY-MM-DD format, return as is
+    if (typeof dateValue === 'string' && /^\d{4}-\d{2}-\d{2}/.test(dateValue)) {
+      return dateValue.split('T')[0]; // Remove time part if present
+    }
+    // Try to parse and format
+    try {
+      const date = new Date(dateValue);
+      if (isNaN(date.getTime())) return '';
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    } catch (e) {
+      return '';
+    }
+  };
+
+  // Fetch settings on mount
+  useEffect(() => {
+    const fetchSettings = async () => {
+      try {
+        setFetching(true);
+        const settingsData = await systemAPI.getSettings();
+        
+        // Convert array to object keyed by name
+        const settingsObj = {};
+        settingsData.forEach(setting => {
+          if (SETTING_KEYS.includes(setting.name)) {
+            // Format date values for date inputs
+            if (getInputType(setting.name) === 'date') {
+              settingsObj[setting.name] = formatDateForInput(setting.value);
+            } else {
+              settingsObj[setting.name] = setting.value;
+            }
+          }
+        });
+        
+        console.log('Fetched settings:', settingsObj);
+        setSettings(settingsObj);
+        setError(null);
+      } catch (err) {
+        console.error('Error fetching settings:', err);
+        setError('Failed to load settings. Please try again.');
+      } finally {
+        setFetching(false);
+      }
+    };
+
+    fetchSettings();
+  }, []);
 
   const handleSettingChange = (key, value) => {
-    if (key === 'contact') {
-      setSettings(prev => ({
-        ...prev,
-        contact: { ...prev.contact, ...value }
-      }));
-    } else {
-      setSettings(prev => ({
-        ...prev,
-        [key]: value
-      }));
-    }
+    setSettings(prev => ({
+      ...prev,
+      [key]: value
+    }));
     setSaved(false);
   };
 
   const handleSave = async () => {
     setLoading(true);
+    setError(null);
     try {
-      // Here you would typically save to backend
-      // await settingsAPI.updateSettings(settings);
-      
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      // Update each setting individually
+      const updatePromises = Object.entries(settings).map(([key, value]) => {
+        if (SETTING_KEYS.includes(key)) {
+          return systemAPI.updateSetting(key, value);
+        }
+        return Promise.resolve();
+      });
+
+      await Promise.all(updatePromises);
       
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
-    } catch (error) {
-      console.error('Error saving settings:', error);
+    } catch (err) {
+      console.error('Error saving settings:', err);
+      setError('Failed to save settings. Please try again.');
     } finally {
       setLoading(false);
     }
   };
+
+  // Helper function to get setting label
+  const getSettingLabel = (key) => {
+    const labels = {
+      'lane_count': 'Lane Count',
+      'AGE_CALC_CUTOFF_DATE': 'Age Calculation Cut-off Date',
+      'HOST_TEMPLE': 'Host Temple',
+      'SEASON': 'Season',
+      'EVENT_DATE': 'Event Date',
+      'REG_LAST_DATE_TEAM': 'Registration Last Date (Team)',
+      'REG_LAST_DATE_INDIVIDUAL': 'Registration Last Date (Individual)',
+      'LAST_DATE_STATUS_UPDATE': 'Last Date for Status Update (Temple Admins)'
+    };
+    return labels[key] || key;
+  };
+
+  // Helper function to get setting description
+  const getSettingDescription = (key) => {
+    const descriptions = {
+      'lane_count': 'Number of lanes available',
+      'AGE_CALC_CUTOFF_DATE': 'Date for calculating participant ages',
+      'HOST_TEMPLE': 'Primary temple hosting the event',
+      'SEASON': 'Current event season',
+      'EVENT_DATE': 'Main event date',
+      'REG_LAST_DATE_TEAM': 'Last date for team registrations',
+      'REG_LAST_DATE_INDIVIDUAL': 'Last date for individual registrations',
+      'LAST_DATE_STATUS_UPDATE': 'Last date to update registration status'
+    };
+    return descriptions[key] || '';
+  };
+
+  // Helper function to get icon
+  const getIcon = (key) => {
+    if (key === 'HOST_TEMPLE') return '🏛️';
+    if (key.includes('DATE')) return '📅';
+    if (key === 'SEASON') return '🏆';
+    if (key === 'lane_count') return '🏃';
+    return '⚙️';
+  };
+
+  // Helper function to get icon color
+  const getIconColor = (key) => {
+    if (key === 'HOST_TEMPLE') return 'bg-blue-100 text-blue-600';
+    if (key.includes('DATE')) return 'bg-green-100 text-green-600';
+    if (key === 'SEASON') return 'bg-purple-100 text-purple-600';
+    if (key === 'lane_count') return 'bg-orange-100 text-orange-600';
+    return 'bg-gray-100 text-gray-600';
+  };
+
+  if (fetching) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center justify-center py-12">
+          <div className="text-[#5A5A5A]">Loading settings...</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -2746,182 +2665,62 @@ const SystemSettings = () => {
           }`}
         >
           {loading ? 'Saving...' : saved ? '✓ Saved!' : 'Save Changes'}
-      </button>
-    </div>
+        </button>
+      </div>
+
+      {/* Error Message */}
+      {error && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+          <p className="text-red-800">{error}</p>
+        </div>
+      )}
 
       {/* Settings Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        
-        {/* 1. Host Temple Name */}
-        <div className="bg-white rounded-lg shadow-sm p-6 border border-gray-200">
-          <div className="flex items-center mb-4">
-            <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center mr-3">
-              <span className="text-blue-600 text-xl">🏛️</span>
+        {SETTING_KEYS.map((key) => (
+          <div key={key} className="bg-white rounded-lg shadow-sm p-6 border border-gray-200">
+            <div className="flex items-center mb-4">
+              <div className={`w-10 h-10 ${getIconColor(key)} rounded-lg flex items-center justify-center mr-3`}>
+                <span className="text-xl">{getIcon(key)}</span>
+              </div>
+              <div>
+                <h4 className="text-lg font-semibold text-[#2A2A2A]">{getSettingLabel(key)}</h4>
+                <p className="text-sm text-[#5A5A5A]">{getSettingDescription(key)}</p>
+              </div>
             </div>
-            <div>
-              <h4 className="text-lg font-semibold text-[#2A2A2A]">Host Temple Name</h4>
-              <p className="text-sm text-[#5A5A5A]">Primary temple hosting the event</p>
-            </div>
-          </div>
-          <input
-            type="text"
-            value={settings.hostTempleName}
-            onChange={(e) => handleSettingChange('hostTempleName', e.target.value)}
-            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent"
-            placeholder="Enter temple name"
-          />
-        </div>
-
-        {/* 2. Event Date */}
-        <div className="bg-white rounded-lg shadow-sm p-6 border border-gray-200">
-          <div className="flex items-center mb-4">
-            <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center mr-3">
-              <span className="text-green-600 text-xl">📅</span>
-            </div>
-            <div>
-              <h4 className="text-lg font-semibold text-[#2A2A2A]">Event Date</h4>
-              <p className="text-sm text-[#5A5A5A]">Main event date</p>
-            </div>
-          </div>
-          <input
-            type="date"
-            value={settings.eventDate}
-            onChange={(e) => handleSettingChange('eventDate', e.target.value)}
-            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent"
-          />
-        </div>
-
-        {/* 3. Season */}
-        <div className="bg-white rounded-lg shadow-sm p-6 border border-gray-200">
-          <div className="flex items-center mb-4">
-            <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center mr-3">
-              <span className="text-purple-600 text-xl">🏆</span>
-            </div>
-            <div>
-              <h4 className="text-lg font-semibold text-[#2A2A2A]">Season</h4>
-              <p className="text-sm text-[#5A5A5A]">Current event season</p>
-            </div>
-          </div>
-          <input
-            type="text"
-            value={settings.season}
-            onChange={(e) => handleSettingChange('season', e.target.value)}
-            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent"
-            placeholder="Enter season name"
-          />
-        </div>
-
-        {/* 4. Cut-off Date */}
-        <div className="bg-white rounded-lg shadow-sm p-6 border border-gray-200">
-          <div className="flex items-center mb-4">
-            <div className="w-10 h-10 bg-orange-100 rounded-lg flex items-center justify-center mr-3">
-              <span className="text-orange-600 text-xl">🎂</span>
-            </div>
-            <div>
-              <h4 className="text-lg font-semibold text-[#2A2A2A]">Age Cut-off Date</h4>
-              <p className="text-sm text-[#5A5A5A]">Date for calculating participant ages</p>
-            </div>
-          </div>
-          <input
-            type="date"
-            value={settings.cutoffDate}
-            onChange={(e) => handleSettingChange('cutoffDate', e.target.value)}
-            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent"
-          />
-        </div>
-      </div>
-
-      {/* 5. Contact Information - Full Width */}
-      <div className="bg-white rounded-lg shadow-sm p-6 border border-gray-200">
-        <div className="flex items-center mb-6">
-          <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center mr-3">
-            <span className="text-red-600 text-xl">📞</span>
-          </div>
-          <div>
-            <h4 className="text-lg font-semibold text-[#2A2A2A]">Contact Information</h4>
-            <p className="text-sm text-[#5A5A5A]">Primary contact details for the event</p>
-          </div>
-        </div>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-[#5A5A5A] mb-2">Contact Name</label>
             <input
-              type="text"
-              value={settings.contact.name}
-              onChange={(e) => handleSettingChange('contact', { name: e.target.value })}
+              type={getInputType(key)}
+              value={getInputType(key) === 'date' ? formatDateForInput(settings[key]) : (settings[key] || '')}
+              onChange={(e) => handleSettingChange(key, e.target.value)}
               className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent"
-              placeholder="Enter contact name"
+              placeholder={`Enter ${getSettingLabel(key).toLowerCase()}`}
+              min={key === 'lane_count' ? '1' : undefined}
             />
           </div>
-          
-          <div>
-            <label className="block text-sm font-medium text-[#5A5A5A] mb-2">Email Address</label>
-            <input
-              type="email"
-              value={settings.contact.email}
-              onChange={(e) => handleSettingChange('contact', { email: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent"
-              placeholder="Enter email address"
-            />
-          </div>
-          
-          <div>
-            <label className="block text-sm font-medium text-[#5A5A5A] mb-2">Phone Number</label>
-            <input
-              type="tel"
-              value={settings.contact.phone}
-              onChange={(e) => handleSettingChange('contact', { phone: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent"
-              placeholder="Enter phone number"
-            />
-          </div>
-          
-          <div>
-            <label className="block text-sm font-medium text-[#5A5A5A] mb-2">Address</label>
-            <input
-              type="text"
-              value={settings.contact.address}
-              onChange={(e) => handleSettingChange('contact', { address: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent"
-              placeholder="Enter address"
-            />
-          </div>
-        </div>
+        ))}
       </div>
 
       {/* Settings Summary */}
       <div className="bg-gray-50 rounded-lg p-6">
         <h4 className="text-lg font-semibold text-[#2A2A2A] mb-4">📋 Current Settings Summary</h4>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
-          <div className="bg-white p-3 rounded border">
-            <span className="font-medium text-[#5A5A5A]">Host Temple:</span>
-            <span className="ml-2 text-[#2A2A2A]">{settings.hostTempleName}</span>
-          </div>
-          <div className="bg-white p-3 rounded border">
-            <span className="font-medium text-[#5A5A5A]">Event Date:</span>
-            <span className="ml-2 text-[#2A2A2A]">{new Date(settings.eventDate).toLocaleDateString()}</span>
-          </div>
-          <div className="bg-white p-3 rounded border">
-            <span className="font-medium text-[#5A5A5A]">Season:</span>
-            <span className="ml-2 text-[#2A2A2A]">{settings.season}</span>
-          </div>
-          <div className="bg-white p-3 rounded border">
-            <span className="font-medium text-[#5A5A5A]">Age Cut-off:</span>
-            <span className="ml-2 text-[#2A2A2A]">{new Date(settings.cutoffDate).toLocaleDateString()}</span>
-          </div>
-          <div className="bg-white p-3 rounded border">
-            <span className="font-medium text-[#5A5A5A]">Contact:</span>
-            <span className="ml-2 text-[#2A2A2A]">{settings.contact.name || 'Not set'}</span>
-          </div>
-          <div className="bg-white p-3 rounded border">
-            <span className="font-medium text-[#5A5A5A]">Email:</span>
-            <span className="ml-2 text-[#2A2A2A]">{settings.contact.email || 'Not set'}</span>
-          </div>
+          {SETTING_KEYS.map((key) => {
+            const value = settings[key] || 'Not set';
+            const displayValue = getInputType(key) === 'date' && value !== 'Not set' 
+              ? new Date(value).toLocaleDateString() 
+              : value;
+            
+            return (
+              <div key={key} className="bg-white p-3 rounded border">
+                <span className="font-medium text-[#5A5A5A]">{getSettingLabel(key)}:</span>
+                <span className="ml-2 text-[#2A2A2A]">{displayValue}</span>
+              </div>
+            );
+          })}
         </div>
       </div>
-  </div>
-);
+    </div>
+  );
 };
 
 export default AdminPanel; 

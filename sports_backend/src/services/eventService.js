@@ -1,15 +1,91 @@
-import { PrismaClient } from '@prisma/client';
-import { calculateAge, getAgeCategory, isExcludedAgeCategory } from '../utils/ageUtils.js';
+import { calculateAge, getAgeCategory, isExcludedAgeCategory, isUnlimitedAgeCategory } from '../utils/ageUtils.js';
+import prisma from '../utils/prismaClient.js';
+import { getBibNumber } from '../constants.js';
 
-const prisma = new PrismaClient();
+// Register participant using SQLite's built-in serialization
+//indiviual event registration
+async function registerParticipant(user_id, event_id, temple_id) {
+  // Check if individual event registration deadline has passed
+  const lastDateSetting = await prisma.settings.findUnique({
+    where: { name: 'REG_LAST_DATE_INDIVIDUAL' }
+  });
 
-async function registerParticipant(user_id, event_id) {
-  try {
-    // First check if user has already registered for 3 events
-    const existingRegistrations = await prisma.ind_event_registration.findMany({
+  console.log('Registration deadline check:', {
+    settingFound: !!lastDateSetting,
+    settingValue: lastDateSetting?.value
+  });
+
+  if (lastDateSetting && lastDateSetting.value) {
+    try {
+      // Parse the date string (format: 'YYYY-MM-DD' or 'YYYY-M-D')
+      // Create date in local timezone to avoid timezone issues
+      const dateParts = lastDateSetting.value.split('-');
+      if (dateParts.length === 3) {
+        const year = parseInt(dateParts[0], 10);
+        const month = parseInt(dateParts[1], 10) - 1; // Month is 0-indexed
+        const day = parseInt(dateParts[2], 10);
+        
+        // Validate parsed values
+        if (isNaN(year) || isNaN(month) || isNaN(day)) {
+          console.error('Invalid date values:', { year, month, day, original: lastDateSetting.value });
+          throw new Error('Invalid date format in registration deadline');
+        }
+        
+        // Create last date at end of day (23:59:59) for comparison
+        const lastDate = new Date(year, month, day, 23, 59, 59, 999);
+        const currentDate = new Date();
+        
+        // Compare dates at day level (ignore time) using local timezone
+        // Create dates in local timezone to avoid timezone conversion issues
+        const lastDateOnly = new Date(year, month, day);
+        lastDateOnly.setHours(0, 0, 0, 0); // Set to start of day for comparison
+        
+        const currentDateOnly = new Date();
+        currentDateOnly.setHours(0, 0, 0, 0); // Set to start of day for comparison
+        
+        // Format dates for logging (YYYY-MM-DD)
+        const lastDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const currentDateStr = `${currentDateOnly.getFullYear()}-${String(currentDateOnly.getMonth() + 1).padStart(2, '0')}-${String(currentDateOnly.getDate()).padStart(2, '0')}`;
+        
+        console.log('Date comparison:', {
+          lastDateString: lastDateSetting.value,
+          lastDateParsed: lastDateStr,
+          currentDateStr: currentDateStr,
+          lastDateTimestamp: lastDateOnly.getTime(),
+          currentDateTimestamp: currentDateOnly.getTime(),
+          isAfterDeadline: currentDateOnly >= lastDateOnly
+        });
+
+        // Block registration if current date is AFTER or EQUAL TO the last date
+        // This blocks registration on the last date itself and after
+        if (currentDateOnly > lastDateOnly) {
+          const formattedDate = `${String(day).padStart(2, '0')}/${String(month + 1).padStart(2, '0')}/${year}`;
+          throw new Error(`Individual event registration closed. The last date for registration was ${formattedDate}.`);
+        }
+      } else {
+        console.error('Invalid date format - expected YYYY-MM-DD, got:', lastDateSetting.value);
+        throw new Error('Invalid date format in registration deadline');
+      }
+    } catch (dateError) {
+      // If date parsing fails, log and block registration for safety
+      console.error('Error parsing registration deadline date:', dateError);
+      // Re-throw the error to block registration if date parsing fails
+      throw dateError;
+    }
+  } else {
+    console.log('No registration deadline setting found - allowing registration');
+  }
+
+  // Use SQLite's built-in serialization - all writes are automatically serialized
+  return await prisma.$transaction(async (tx) => {
+    const currentYear = new Date().getFullYear();
+
+    // First check if user has already registered for 3 events in the current year
+    const existingRegistrations = await tx.ind_event_registration.findMany({
       where: {
         user_id: user_id,
         is_deleted: false,
+        year: currentYear,
         status: {
           in: ['PENDING', 'ACCEPTED']
         }
@@ -20,30 +96,34 @@ async function registerParticipant(user_id, event_id) {
       throw new Error('You can only register for a maximum of 3 events. Please cancel one of your existing registrations to register for a new event.');
     }
 
-    // Check if user exists and get temple_id
-  const user = await prisma.profile.findUnique({
-    where: { id: user_id },
-    select: { temple_id: true }
-  });
+     // Check if user exists
+    const user = await tx.profile.findUnique({
+      where: { id: user_id },
+      select: { id: true }
+    });
 
-  if (!user) {
-    throw new Error('User not found');
-  }
+    if (!user) {
+      throw new Error('User not found');
+    }
 
-    // Check if event exists
-  const event = await prisma.mst_event.findUnique({
-      where: { id: event_id }
-  });
+    // Check if event exists and get age category
+    const event = await tx.mst_event.findUnique({
+      where: { id: event_id },
+      include: {
+        age_category: true
+      }
+    });
 
-  if (!event) {
-    throw new Error('Event not found');
-  }
+    if (!event) {
+      throw new Error('Event not found');
+    }
 
-    // Check if already registered
-    const existingRegistration = await prisma.ind_event_registration.findFirst({
+    // Check if already registered for this specific event in the current year
+    const existingRegistration = await tx.ind_event_registration.findFirst({
       where: {
         user_id: user_id,
         event_id: event_id,
+        year: currentYear,
         is_deleted: false
       }
     });
@@ -52,61 +132,155 @@ async function registerParticipant(user_id, event_id) {
       throw new Error('Already registered for this event');
     }
 
-    // Count temple registrations for this event
-    const templeRegistrations = await prisma.ind_event_registration.findMany({
-      where: {
-        event_id: event_id,
-        is_deleted: false,
-        status: {
-          in: ['PENDING', 'ACCEPTED']
-        },
-        user: {
-          temple_id: user.temple_id
+    // Check if this age category has unlimited participants (0-5, 6-10, 71+)
+    const isUnlimitedCategory = isUnlimitedAgeCategory(event.age_category.name);
+
+    let registration;
+
+    if (isUnlimitedCategory) {
+      // For unlimited age categories, create registration directly as ACCEPTED
+      registration = await tx.ind_event_registration.create({
+        data: {
+          year: new Date().getFullYear(),
+          user_id: user_id,
+          event_id: event_id,
+          status: 'ACCEPTED',
+          is_deleted: false
         }
-      }
-    });
+      });
+    } else {
+      // For limited age categories, use the existing 3-participant limit logic
+      // Create registration as PENDING first (this always succeeds)
+      registration = await tx.ind_event_registration.create({
+        data: {
+          year: new Date().getFullYear(),
+          user_id: user_id,
+          event_id: event_id,
+          status: 'PENDING',
+          is_deleted: false
+        }
+      });
 
-    // Determine registration status based on temple registration count
-    const status = templeRegistrations.length < 3 ? 'ACCEPTED' : 'PENDING';
+      // Now atomically try to promote to ACCEPTED using a single query
+      // This query will only update if we have less than 3 ACCEPTED registrations in the current year
+      const updateResult = await tx.$executeRaw`
+        UPDATE Ind_event_registration 
+        SET status = 'ACCEPTED'
+        WHERE id = ${registration.id}
+          AND (
+            SELECT COUNT(*) 
+            FROM Ind_event_registration ier2
+            JOIN Profile p2 ON ier2.user_id = p2.id
+            WHERE ier2.event_id = ${event_id}
+              AND ier2.is_deleted = false
+              AND ier2.status = 'ACCEPTED'
+              AND ier2.year = ${currentYear}
+              AND p2.temple_id = ${temple_id}
+          ) < 3
+      `;
 
-    // Create registration
-  const registration = await prisma.ind_event_registration.create({
-    data: {
-        year: new Date().getFullYear(),
-        user_id: user_id,
-        event_id: event_id,
-        status: status,
-        is_deleted: false
+      // Check if the update was successful
+      const status = updateResult > 0 ? 'ACCEPTED' : 'PENDING';
+      registration.status = status;
     }
-  });
 
     // Create audit log
-  await prisma.audit_log.create({
-    data: {
+    await tx.audit_log.create({
+      data: {
         user_id: user_id,
         action: 'REGISTER_EVENT',
         table_name: 'Ind_event_registration',
         record_id: registration.id,
         new_value: JSON.stringify(registration)
-    }
+      }
+    });
+
+    return registration;
+  }, {
+    isolationLevel: 'Serializable',
+    timeout: 10000 // 10 second timeout
   });
-
-  return registration;
-  } catch (error) {
-    console.error('Error in registerParticipant:', error);
-    throw error;
-  }
 }
-
+//cancel registration
 async function unregisterParticipant(user_id, event_id) {
   try {
     console.log('Unregistering participant:', { user_id, event_id });
 
-    // Check if registration exists
+    // Check if individual event cancellation deadline has passed
+    const lastDateSetting = await prisma.settings.findUnique({
+      where: { name: 'REG_LAST_DATE_INDIVIDUAL' }
+    });
+
+    console.log('Cancellation deadline check:', {
+      settingFound: !!lastDateSetting,
+      settingValue: lastDateSetting?.value
+    });
+
+    if (lastDateSetting && lastDateSetting.value) {
+      try {
+        // Parse the date string (format: 'YYYY-MM-DD' or 'YYYY-M-D')
+        // Create date in local timezone to avoid timezone issues
+        const dateParts = lastDateSetting.value.split('-');
+        if (dateParts.length === 3) {
+          const year = parseInt(dateParts[0], 10);
+          const month = parseInt(dateParts[1], 10) - 1; // Month is 0-indexed
+          const day = parseInt(dateParts[2], 10);
+          
+          // Validate parsed values
+          if (isNaN(year) || isNaN(month) || isNaN(day)) {
+            console.error('Invalid date values:', { year, month, day, original: lastDateSetting.value });
+            throw new Error('Invalid date format in cancellation deadline');
+          }
+          
+          // Compare dates at day level (ignore time) using local timezone
+          // Create dates in local timezone to avoid timezone conversion issues
+          const lastDateOnly = new Date(year, month, day);
+          lastDateOnly.setHours(0, 0, 0, 0); // Set to start of day for comparison
+          
+          const currentDateOnly = new Date();
+          currentDateOnly.setHours(0, 0, 0, 0); // Set to start of day for comparison
+          
+          // Format dates for logging (YYYY-MM-DD)
+          const lastDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          const currentDateStr = `${currentDateOnly.getFullYear()}-${String(currentDateOnly.getMonth() + 1).padStart(2, '0')}-${String(currentDateOnly.getDate()).padStart(2, '0')}`;
+          
+          console.log('Date comparison:', {
+            lastDateString: lastDateSetting.value,
+            lastDateParsed: lastDateStr,
+            currentDateStr: currentDateStr,
+            lastDateTimestamp: lastDateOnly.getTime(),
+            currentDateTimestamp: currentDateOnly.getTime(),
+            isAfterDeadline: currentDateOnly > lastDateOnly
+          });
+
+          // Block cancellation if current date is AFTER the last date
+          // This blocks cancellation after the last date
+          if (currentDateOnly > lastDateOnly) {
+            const formattedDate = `${String(day).padStart(2, '0')}/${String(month + 1).padStart(2, '0')}/${year}`;
+            throw new Error(`Event registration cancellation closed. The last date for cancellation was ${formattedDate}.`);
+          }
+        } else {
+          console.error('Invalid date format - expected YYYY-MM-DD, got:', lastDateSetting.value);
+          throw new Error('Invalid date format in cancellation deadline');
+        }
+      } catch (dateError) {
+        // If date parsing fails, log and block cancellation for safety
+        console.error('Error parsing cancellation deadline date:', dateError);
+        // Re-throw the error to block cancellation if date parsing fails
+        throw dateError;
+      }
+    } else {
+      console.log('No cancellation deadline setting found - allowing cancellation');
+    }
+
+    const currentYear = new Date().getFullYear();
+
+    // Check if registration exists for the current year
     const existingRegistration = await prisma.ind_event_registration.findFirst({
       where: {
         user_id: user_id,
         event_id: event_id,
+        year: currentYear,
         is_deleted: false
       }
     });
@@ -133,9 +307,82 @@ async function unregisterParticipant(user_id, event_id) {
   }
 }
 
-async function registerTeamEvent(temple_id, event_id, member_user_ids) {
+async function registerTeamEvent(temple_id, event_id, member_user_ids, year = null) {
+  // Check if team event registration deadline has passed
+  const lastDateSetting = await prisma.settings.findUnique({
+    where: { name: 'REG_LAST_DATE_TEAM' }
+  });
+
+  console.log('Team registration deadline check:', {
+    settingFound: !!lastDateSetting,
+    settingValue: lastDateSetting?.value
+  });
+
+  if (lastDateSetting && lastDateSetting.value) {
+    try {
+      // Parse the date string (format: 'YYYY-MM-DD' or 'YYYY-M-D')
+      // Create date in local timezone to avoid timezone issues
+      const dateParts = lastDateSetting.value.split('-');
+      if (dateParts.length === 3) {
+        const year = parseInt(dateParts[0], 10);
+        const month = parseInt(dateParts[1], 10) - 1; // Month is 0-indexed
+        const day = parseInt(dateParts[2], 10);
+        
+        // Validate parsed values
+        if (isNaN(year) || isNaN(month) || isNaN(day)) {
+          console.error('Invalid date values:', { year, month, day, original: lastDateSetting.value });
+          throw new Error('Invalid date format in team registration deadline');
+        }
+        
+        // Compare dates at day level (ignore time) using local timezone
+        // Create dates in local timezone to avoid timezone conversion issues
+        const lastDateOnly = new Date(year, month, day);
+        lastDateOnly.setHours(0, 0, 0, 0); // Set to start of day for comparison
+        
+        const currentDateOnly = new Date();
+        currentDateOnly.setHours(0, 0, 0, 0); // Set to start of day for comparison
+        
+        // Format dates for logging (YYYY-MM-DD)
+        const lastDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const currentDateStr = `${currentDateOnly.getFullYear()}-${String(currentDateOnly.getMonth() + 1).padStart(2, '0')}-${String(currentDateOnly.getDate()).padStart(2, '0')}`;
+        
+        console.log('Team registration date comparison:', {
+          lastDateString: lastDateSetting.value,
+          lastDateParsed: lastDateStr,
+          currentDateStr: currentDateStr,
+          lastDateTimestamp: lastDateOnly.getTime(),
+          currentDateTimestamp: currentDateOnly.getTime(),
+          isAfterDeadline: currentDateOnly > lastDateOnly
+        });
+
+        // Block team registration if current date is AFTER the last date
+        // This blocks team registration after the last date
+        if (currentDateOnly > lastDateOnly) {
+          throw new Error(`Team event registration closed. The last date for team registration was ${lastDateSetting.value}.`);
+        }
+      } else {
+        console.error('Invalid date format - expected YYYY-MM-DD, got:', lastDateSetting.value);
+        throw new Error('Invalid date format in team registration deadline');
+      }
+    } catch (dateError) {
+      // If date parsing fails, log and block team registration for safety
+      console.error('Error parsing team registration deadline date:', dateError);
+      // Re-throw the error to block team registration if date parsing fails
+      throw dateError;
+    }
+  } else {
+    console.log('No team registration deadline setting found - allowing team registration');
+  }
+
   try {
     console.log('registerTeamEvent called with:', { temple_id, event_id, member_user_ids });
+
+    if (!Array.isArray(member_user_ids) || member_user_ids.length === 0) {
+      throw new Error('A team must have at least one member');
+    }
+    if (new Set(member_user_ids).size !== member_user_ids.length) {
+      throw new Error('Duplicate member IDs in team');
+    }
 
   // Verify all members belong to the same temple
   const members = await prisma.profile.findMany({
@@ -161,7 +408,8 @@ async function registerTeamEvent(temple_id, event_id, member_user_ids) {
 
     // Verify the event exists
   const event = await prisma.mst_event.findUnique({
-      where: { id: event_id }
+      where: { id: event_id },
+      include: { event_type: true }
   });
 
     console.log('Found event:', event);
@@ -169,6 +417,26 @@ async function registerTeamEvent(temple_id, event_id, member_user_ids) {
   if (!event) {
       throw new Error(`Event with ID ${event_id} not found`);
   }
+
+    if (event.event_type?.type !== 'TEAM') {
+      throw new Error('This is not a team event');
+    }
+
+    const currentYear = year ? parseInt(year) : new Date().getFullYear();
+
+    // A user may play in several team events, but only once per event per year
+    // (relevant for MIXED events, where a temple can field multiple teams).
+    const sameEventTeams = await prisma.team_event_registration.findMany({
+      where: { event_id, year: currentYear, is_deleted: false },
+      select: { member_user_ids: true }
+    });
+    const taken = new Set(
+      sameEventTeams.flatMap(t => (t.member_user_ids || '').split(',').map(x => parseInt(x, 10)))
+    );
+    const clash = member_user_ids.filter(id => taken.has(id));
+    if (clash.length > 0) {
+      throw new Error(`Members already in another team for this event: ${clash.join(', ')}`);
+    }
 
     // Check if team is already registered for this event
     // For mixed gender events (MIXED), allow multiple teams per temple
@@ -178,6 +446,7 @@ async function registerTeamEvent(temple_id, event_id, member_user_ids) {
         where: {
           temple_id: temple_id,
           event_id: event_id,
+          year: currentYear,
           is_deleted: false
         }
       });
@@ -189,13 +458,35 @@ async function registerTeamEvent(temple_id, event_id, member_user_ids) {
 
     console.log('Creating team registration...');
 
+    // For mixed gender events, check the count of ACCEPTED teams (limit: 3)
+    let registrationStatus = 'ACCEPTED';
+    if (event.gender === 'MIXED') {
+      const acceptedTeamsCount = await prisma.team_event_registration.count({
+        where: {
+          temple_id: temple_id,
+          event_id: event_id,
+          year: currentYear,
+          is_deleted: false,
+          status: 'ACCEPTED'
+        }
+      });
+      
+      console.log('MIXED event - Current accepted teams count:', acceptedTeamsCount);
+      
+      // If already 3 or more ACCEPTED teams, set new registration to PENDING
+      if (acceptedTeamsCount >= 3) {
+        registrationStatus = 'PENDING';
+        console.log('Setting registration status to PENDING (limit reached)');
+      }
+    }
+
   const registration = await prisma.team_event_registration.create({
     data: {
-      year: new Date().getFullYear(),
+      year: currentYear,
       temple_id,
       event_id,
         member_user_ids: member_user_ids.join(','),
-        status: 'ACCEPTED' // Temple admins can directly register teams as accepted
+        status: registrationStatus
     }
   });
 
@@ -260,71 +551,194 @@ async function updateEventResult(event_id, result_id, staff_user_id) {
   return updatedEvent;
 }
 
+// Update registration status for temple admin
 async function updateRegistrationStatus(registration_id, status, temple_admin_id) {
-  // Verify the temple admin exists and has the correct role
-  const admin = await prisma.profile.findUnique({
-    where: { user_id: temple_admin_id },
-    select: { role_id: true, temple_id: true }
+  // Check if status update deadline has passed
+  const lastDateSetting = await prisma.settings.findUnique({
+    where: { name: 'LAST_DATE_STATUS_UPDATE' }
   });
 
-  if (!admin || admin.role_id !== 2) { // Assuming 2 is TEMPLE_ADMIN role_id
-    throw new Error('Unauthorized: Only temple admins can update registration status');
+  console.log('Status update deadline check:', {
+    settingFound: !!lastDateSetting,
+    settingValue: lastDateSetting?.value
+  });
+
+  if (lastDateSetting && lastDateSetting.value) {
+    try {
+      // Parse the date string (format: 'YYYY-MM-DD' or 'YYYY-M-D')
+      // Create date in local timezone to avoid timezone issues
+      const dateParts = lastDateSetting.value.split('-');
+      if (dateParts.length === 3) {
+        const year = parseInt(dateParts[0], 10);
+        const month = parseInt(dateParts[1], 10) - 1; // Month is 0-indexed
+        const day = parseInt(dateParts[2], 10);
+        
+        // Validate parsed values
+        if (isNaN(year) || isNaN(month) || isNaN(day)) {
+          console.error('Invalid date values:', { year, month, day, original: lastDateSetting.value });
+          throw new Error('Invalid date format in status update deadline');
+        }
+        
+        // Compare dates at day level (ignore time) using local timezone
+        // Create dates in local timezone to avoid timezone conversion issues
+        const lastDateOnly = new Date(year, month, day);
+        lastDateOnly.setHours(0, 0, 0, 0); // Set to start of day for comparison
+        
+        const currentDateOnly = new Date();
+        currentDateOnly.setHours(0, 0, 0, 0); // Set to start of day for comparison
+        
+        // Format dates for logging (YYYY-MM-DD)
+        const lastDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const currentDateStr = `${currentDateOnly.getFullYear()}-${String(currentDateOnly.getMonth() + 1).padStart(2, '0')}-${String(currentDateOnly.getDate()).padStart(2, '0')}`;
+        
+        console.log('Status update date comparison:', {
+          lastDateString: lastDateSetting.value,
+          lastDateParsed: lastDateStr,
+          currentDateStr: currentDateStr,
+          lastDateTimestamp: lastDateOnly.getTime(),
+          currentDateTimestamp: currentDateOnly.getTime(),
+          isAfterDeadline: currentDateOnly > lastDateOnly
+        });
+
+        // Block status update if current date is AFTER the last date
+        // This blocks status updates after the last date
+        if (currentDateOnly > lastDateOnly) {
+          throw new Error(`Status update deadline has passed. The last date for status updates was ${lastDateSetting.value}.`);
+        }
+      } else {
+        console.error('Invalid date format - expected YYYY-MM-DD, got:', lastDateSetting.value);
+        throw new Error('Invalid date format in status update deadline');
+      }
+    } catch (dateError) {
+      // If date parsing fails, log and block status update for safety
+      console.error('Error parsing status update deadline date:', dateError);
+      // Re-throw the error to block status update if date parsing fails
+      throw dateError;
+    }
+  } else {
+    console.log('No status update deadline setting found - allowing status update');
   }
 
-  // Get the registration details
-  const registration = await prisma.ind_event_registration.findUnique({
-    where: { id: registration_id },
-    include: {
-      user: {
-        select: { temple_id: true }
+  // Use transaction to ensure atomicity and prevent race conditions
+  return await prisma.$transaction(async (tx) => {
+    // Verify the temple admin exists and has the correct role
+    const admin = await tx.profile.findUnique({
+      where: { user_id: temple_admin_id },
+      select: { role_id: true, temple_id: true }
+    });
+
+    if (!admin || admin.role_id !== 2) { // Assuming 2 is TEMPLE_ADMIN role_id
+      throw new Error('Unauthorized: Only temple admins can update registration status');
+    }
+
+    // Get the registration details
+    const registration = await tx.ind_event_registration.findUnique({
+      where: { id: registration_id },
+      include: {
+        user: {
+          select: { temple_id: true }
+        },
+        event: {
+          select: { id: true }
+        }
+      }
+    });
+
+    if (!registration) {
+      throw new Error('Registration not found');
+    }
+
+    // Verify the temple admin belongs to the same temple as the user
+    if (admin.temple_id !== registration.user.temple_id) {
+      throw new Error('Unauthorized: Cannot manage registrations from other temples');
+    }
+
+    // Registrations from previous years are read-only
+    if (registration.year !== new Date().getFullYear()) {
+      throw new Error('Unauthorized: Cannot modify registrations from a non-current year');
+    }
+
+    // Map the status to the correct enum value
+    let mappedStatus;
+    switch (status.toUpperCase()) {
+      case 'APPROVED':
+        mappedStatus = 'ACCEPTED';
+        break;
+      case 'REJECTED':
+        mappedStatus = 'DECLINED';
+        break;
+      case 'PENDING':
+        mappedStatus = 'PENDING';
+        break;
+      default:
+        throw new Error('Invalid status. Must be one of: PENDING, APPROVED, REJECTED');
+    }
+
+    // If trying to set status to ACCEPTED, check the temple limit
+    if (mappedStatus === 'ACCEPTED') {
+      // Get the event's age category to check if it has unlimited participants
+      const eventWithAgeCategory = await tx.mst_event.findUnique({
+        where: { id: registration.event.id },
+        include: {
+          age_category: true
+        }
+      });
+
+      if (!eventWithAgeCategory) {
+        throw new Error('Event not found');
+      }
+
+      // Only apply the 3-participant limit for non-unlimited age categories
+      if (!isUnlimitedAgeCategory(eventWithAgeCategory.age_category.name)) {
+        // Count current ACCEPTED registrations for this temple and event for the same year
+        const currentYear = registration.year || new Date().getFullYear();
+        const acceptedCount = await tx.ind_event_registration.count({
+          where: {
+            event_id: registration.event.id,
+            is_deleted: false,
+            status: 'ACCEPTED',
+            year: currentYear,
+            user: {
+              temple_id: registration.user.temple_id
+            }
+          }
+        });
+
+        // If the current registration is already ACCEPTED, we can keep it as ACCEPTED
+        const isCurrentlyAccepted = registration.status === 'ACCEPTED';
+        
+        // If we already have 3 ACCEPTED registrations and this one isn't currently ACCEPTED, reject the update
+        if (acceptedCount >= 3 && !isCurrentlyAccepted) {
+          throw new Error('Cannot approve registration: Temple already has 3 approved participants for this event');
+        }
       }
     }
+
+    // Update the registration status atomically
+    const updatedRegistration = await tx.ind_event_registration.update({
+      where: { id: registration_id },
+      data: { status: mappedStatus }
+    });
+
+    // Log the action
+    await tx.audit_log.create({
+      data: {
+        user_id: temple_admin_id,
+        action: 'UPDATE_REGISTRATION_STATUS',
+        table_name: 'Ind_event_registration',
+        record_id: registration_id,
+        old_value: JSON.stringify({ status: registration.status }),
+        new_value: JSON.stringify({ status: mappedStatus })
+      }
+    });
+
+    return updatedRegistration;
+  }, {
+    isolationLevel: 'Serializable',
+    timeout: 10000 // 10 second timeout
   });
-
-  if (!registration) {
-    throw new Error('Registration not found');
-  }
-
-  // Verify the temple admin belongs to the same temple as the user
-  if (admin.temple_id !== registration.user.temple_id) {
-    throw new Error('Unauthorized: Cannot manage registrations from other temples');
-  }
-
-  // Map the status to the correct enum value
-  let mappedStatus;
-  switch (status.toUpperCase()) {
-    case 'APPROVED':
-      mappedStatus = 'ACCEPTED';
-      break;
-    case 'REJECTED':
-      mappedStatus = 'DECLINED';
-      break;
-    case 'PENDING':
-      mappedStatus = 'PENDING';
-      break;
-    default:
-      throw new Error('Invalid status. Must be one of: PENDING, APPROVED, REJECTED');
-  }
-
-  const updatedRegistration = await prisma.ind_event_registration.update({
-    where: { id: registration_id },
-    data: { status: mappedStatus }
-  });
-
-  // Log the action
-  await prisma.audit_log.create({
-    data: {
-      user_id: temple_admin_id,
-      action: 'UPDATE_REGISTRATION_STATUS',
-      table_name: 'Ind_event_registration',
-      record_id: registration_id,
-      old_value: JSON.stringify({ status: registration.status }),
-      new_value: JSON.stringify({ status: mappedStatus })
-    }
-  });
-
-  return updatedRegistration;
 }
+
 
 async function getTempleParticipants(temple_id, filters = {}) {
   try {
@@ -351,10 +765,10 @@ async function getTempleParticipants(temple_id, filters = {}) {
     });
     console.log('Number of users in temple:', templeUsers);
 
-  const currentYear = new Date().getFullYear();
+  const currentYear = filters.year ? parseInt(filters.year) : new Date().getFullYear();
   
   const where = {
-      user: {
+    user: {
       temple_id: temple_id
     },
     is_deleted: false,
@@ -399,6 +813,7 @@ async function getTempleParticipants(temple_id, filters = {}) {
           phone: true,
           gender: true,
             dob: true,
+            temple_id: true,
             user: {
               select: {
                 email: true
@@ -433,6 +848,7 @@ async function getTempleParticipants(temple_id, filters = {}) {
     // Transform the data to include event name from event_type and ensure email is available
     const transformedParticipants = participants.map(participant => ({
       ...participant,
+      bib_number: getBibNumber(participant.user.temple_id || temple_id, participant.user.id),
       user: {
         ...participant.user,
         email: participant.user.email || participant.user.user?.email || null
@@ -464,19 +880,26 @@ async function getTempleTeams(temple_id, filters = {}) {
   try {
     console.log('getTempleTeams called with:', { temple_id, filters });
 
+  const currentYear = filters.year ? parseInt(filters.year) : new Date().getFullYear();
+
   const where = {
     temple_id: temple_id,
-      is_deleted: false,
-      status: 'ACCEPTED' // Only include accepted team registrations
+    is_deleted: false,
+    year: currentYear
   };
 
   if (filters.event_id) {
     where.event_id = filters.event_id;
   }
 
-    // If filters.status is provided, override the default
+    // If filters.status is provided, use it; otherwise return ACCEPTED and PENDING
     if (filters.status) {
       where.status = filters.status;
+    } else {
+      // Return both ACCEPTED and PENDING statuses
+      where.status = {
+        in: ['ACCEPTED', 'PENDING']
+      };
     }
 
     console.log('Using where clause:', where);
@@ -555,12 +978,12 @@ async function getTempleTeams(temple_id, filters = {}) {
   }
 }
 
-async function generateTempleReport(temple_id) {
+async function generateTempleReport(temple_id, filters = {}) {
   // Get all participants and their results
-  const participants = await getTempleParticipants(temple_id);
+  const participants = await getTempleParticipants(temple_id, filters);
   
   // Get all teams and their results
-  const teams = await getTempleTeams(temple_id);
+  const teams = await getTempleTeams(temple_id, filters);
 
   // Calculate statistics
   const stats = {
@@ -696,7 +1119,7 @@ async function getEventsByAgeCategory(ageCategory, gender) {
     }
 
     // Add gender filter if specified
-    if (gender && gender !== 'MIXED') {
+    if (gender && gender !== 'ALL') {
       whereClause.gender = gender;
     }
 
@@ -735,9 +1158,10 @@ async function getEventsByAgeCategory(ageCategory, gender) {
   }
 }
 
-async function getTeamEvents() {
+async function getTeamEvents(year = null) {
   try {
-    console.log('Fetching team events...');
+    const currentYear = year ? parseInt(year) : new Date().getFullYear();
+    console.log('Fetching team events for year:', currentYear);
 
     // Get team events with proper joins
     const events = await prisma.mst_event.findMany({
@@ -757,14 +1181,16 @@ async function getTeamEvents() {
 
     // Transform the data to include event type details and registered temples
     const transformedEvents = await Promise.all(events.map(async (event) => {
-      // Get registered temples for this event
+      // Get registered temples for this event for current year
       const teamRegistrations = await prisma.team_event_registration.findMany({
         where: {
           event_id: event.id,
-          is_deleted: false
+          is_deleted: false,
+          status: 'ACCEPTED',
+          year: currentYear
         },
         include: {
-          temple: true,
+          temple: true, 
           event_result: true
         }
       });
@@ -827,9 +1253,10 @@ async function getTeamEvents() {
 }
 
 // Get participants for a specific event
-async function getEventParticipants(eventId) {
+async function getEventParticipants(eventId, year = null) {
   try {
-    console.log('Fetching participants for event:', eventId);
+    const currentYear = year ? parseInt(year) : new Date().getFullYear();
+    console.log('Fetching participants for event:', eventId, 'year:', currentYear);
 
     // First, get the event details to determine if it's individual or team
     const event = await prisma.mst_event.findFirst({
@@ -861,7 +1288,7 @@ async function getEventParticipants(eventId) {
           event_id: eventId,
           is_deleted: false,
           status: 'ACCEPTED',
-          year: new Date().getFullYear()  // Only count current year data
+          year: currentYear  // Only count current year data
         }
       });
       console.log('Total approved individual registrations found:', registrationCount);
@@ -872,7 +1299,7 @@ async function getEventParticipants(eventId) {
           event_id: eventId,
           is_deleted: false,
           status: 'ACCEPTED',
-          year: new Date().getFullYear()  // Only show current year data
+          year: currentYear  // Only show current year data
         },
         include: {
           user: {
@@ -887,34 +1314,119 @@ async function getEventParticipants(eventId) {
               dob: true,
               temple: {
                 select: {
+                  id: true,
                   name: true
                 }
               }
             }
           },
           event_result: true
+          // Note: performances are fetched separately to handle schema differences
         }
       });
 
       console.log('Individual registrations found:', individualRegistrations.length);
       console.log('First registration sample:', individualRegistrations[0] || 'None');
 
-      participants = individualRegistrations.map(reg => ({
-        id: reg.id,
-        registration_type: 'INDIVIDUAL',
-        participant_name: `${reg.user.first_name} ${reg.user.last_name || ''}`.trim(),
-        temple_name: reg.user.temple.name,
-        age_category: event.age_category.name,
-        gender: reg.user.gender,
-        phone: reg.user.phone,
-        aadhar_number: reg.user.aadhar_number,
-        registration_status: reg.status,
-        result: reg.event_result ? {
-          rank: reg.event_result.rank,
-          points: reg.event_result.points
-        } : null,
-        registered_at: reg.created_at
-      }));
+      // Fetch performances separately to handle schema differences gracefully
+      const registrationIds = individualRegistrations.map(reg => reg.id);
+      let performancesMap = {};
+      
+      if (registrationIds.length > 0) {
+        try {
+          // Use raw query to handle schema differences - try new schema first
+          let performances = [];
+          
+          try {
+            // Try with new schema (performance_1, performance_2, performance_3)
+            performances = await prisma.$queryRawUnsafe(`
+              SELECT registration_id, 
+                     performance_1,
+                     performance_2,
+                     performance_3,
+                     heat_number
+              FROM event_performance
+              WHERE registration_id IN (${registrationIds.map((_, i) => '?').join(',')})
+                AND year = ?
+            `, ...registrationIds, currentYear);
+          } catch (error1) {
+            // If that fails, try with old schema (heat_time)
+            try {
+              performances = await prisma.$queryRawUnsafe(`
+                SELECT registration_id, 
+                       heat_time as performance_1,
+                       NULL as performance_2,
+                       NULL as performance_3,
+                       heat_number
+                FROM event_performance
+                WHERE registration_id IN (${registrationIds.map((_, i) => '?').join(',')})
+                  AND year = ?
+              `, ...registrationIds, currentYear);
+            } catch (error2) {
+              // If both fail, check what columns actually exist
+              console.warn('Error fetching performances with both schemas:', error2.message);
+              // Continue without performance data
+              performances = [];
+            }
+          }
+          
+          // Build map of registration_id -> performance
+          performances.forEach(perf => {
+            if (!performancesMap[perf.registration_id]) {
+              performancesMap[perf.registration_id] = [];
+            }
+            performancesMap[perf.registration_id].push(perf);
+          });
+        } catch (error) {
+          console.warn('Error fetching performances, continuing without performance data:', error.message);
+          // Continue without performance data
+        }
+      }
+
+      participants = individualRegistrations.map(reg => {
+        // Get the first performance record if available (or use null)
+        const performance = performancesMap[reg.id] && performancesMap[reg.id].length > 0 
+          ? performancesMap[reg.id][0] 
+          : null;
+        
+        // Performance data is already normalized by raw query (handles both schemas)
+        const performance_1 = performance?.performance_1 !== undefined && performance?.performance_1 !== null 
+          ? String(performance.performance_1) 
+          : null;
+        const performance_2 = performance?.performance_2 !== undefined && performance?.performance_2 !== null 
+          ? String(performance.performance_2) 
+          : null;
+        const performance_3 = performance?.performance_3 !== undefined && performance?.performance_3 !== null 
+          ? String(performance.performance_3) 
+          : null;
+        const timing = performance_1; // Alias for compatibility
+        
+        return {
+          id: reg.id,
+          user_id: reg.user.id,
+          registration_type: 'INDIVIDUAL',
+          participant_name: `${reg.user.first_name} ${reg.user.last_name || ''}`.trim(),
+          temple_name: reg.user.temple.name,
+          bib_number: getBibNumber(reg.user.temple?.id, reg.user.id),
+          age_category: event.age_category.name,
+          gender: reg.user.gender,
+          phone: reg.user.phone,
+          aadhar_number: reg.user.aadhar_number,
+          date_of_birth: reg.user.dob,
+          registration_status: reg.status,
+          year: reg.year,
+          result: reg.event_result ? {
+            rank: reg.event_result.rank,
+            points: reg.event_result.points
+          } : null,
+          registered_at: reg.created_at,
+          performance_1: performance_1,
+          performance_2: performance_2,
+          performance_3: performance_3,
+          heat_number: performance?.heat_number || null,
+          timing: timing // Alias for compatibility with existing code
+        };
+      });
 
     } else if (event.event_type.type === 'TEAM') {
       console.log('Fetching team registrations for event:', eventId);
@@ -925,7 +1437,7 @@ async function getEventParticipants(eventId) {
           event_id: eventId,
           is_deleted: false,
           status: 'ACCEPTED',
-          year: new Date().getFullYear()  // Only count current year data
+          year: currentYear  // Only count current year data
         }
       });
       console.log('Total approved team registrations found:', teamRegistrationCount);
@@ -936,7 +1448,7 @@ async function getEventParticipants(eventId) {
           event_id: eventId,
           is_deleted: false,
           status: 'ACCEPTED',
-          year: new Date().getFullYear()  // Only show current year data
+          year: currentYear  // Only show current year data
         },
         include: {
           temple: true,
@@ -956,6 +1468,7 @@ async function getEventParticipants(eventId) {
         gender: event.gender,
         member_count: reg.member_user_ids ? reg.member_user_ids.split(',').length : 0,
         registration_status: reg.status,
+        year: reg.year,
         result: reg.event_result ? {
           rank: reg.event_result.rank,
           points: reg.event_result.points
@@ -975,6 +1488,72 @@ async function getEventParticipants(eventId) {
 }
 
 async function updateTeamRegistration(registrationId, member_user_ids, temple_admin_id) {
+  // Check if team event registration deadline has passed
+  const lastDateSetting = await prisma.settings.findUnique({
+    where: { name: 'REG_LAST_DATE_TEAM' }
+  });
+
+  console.log('Team update deadline check:', {
+    settingFound: !!lastDateSetting,
+    settingValue: lastDateSetting?.value
+  });
+
+  if (lastDateSetting && lastDateSetting.value) {
+    try {
+      // Parse the date string (format: 'YYYY-MM-DD' or 'YYYY-M-D')
+      // Create date in local timezone to avoid timezone issues
+      const dateParts = lastDateSetting.value.split('-');
+      if (dateParts.length === 3) {
+        const year = parseInt(dateParts[0], 10);
+        const month = parseInt(dateParts[1], 10) - 1; // Month is 0-indexed
+        const day = parseInt(dateParts[2], 10);
+        
+        // Validate parsed values
+        if (isNaN(year) || isNaN(month) || isNaN(day)) {
+          console.error('Invalid date values:', { year, month, day, original: lastDateSetting.value });
+          throw new Error('Invalid date format in team registration deadline');
+        }
+        
+        // Compare dates at day level (ignore time) using local timezone
+        // Create dates in local timezone to avoid timezone conversion issues
+        const lastDateOnly = new Date(year, month, day);
+        lastDateOnly.setHours(0, 0, 0, 0); // Set to start of day for comparison
+        
+        const currentDateOnly = new Date();
+        currentDateOnly.setHours(0, 0, 0, 0); // Set to start of day for comparison
+        
+        // Format dates for logging (YYYY-MM-DD)
+        const lastDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const currentDateStr = `${currentDateOnly.getFullYear()}-${String(currentDateOnly.getMonth() + 1).padStart(2, '0')}-${String(currentDateOnly.getDate()).padStart(2, '0')}`;
+        
+        console.log('Team update date comparison:', {
+          lastDateString: lastDateSetting.value,
+          lastDateParsed: lastDateStr,
+          currentDateStr: currentDateStr,
+          lastDateTimestamp: lastDateOnly.getTime(),
+          currentDateTimestamp: currentDateOnly.getTime(),
+          isAfterDeadline: currentDateOnly > lastDateOnly
+        });
+
+        // Block team update if current date is AFTER the last date
+        // This blocks team updates after the last date
+        if (currentDateOnly > lastDateOnly) {
+          throw new Error(`Team registration update closed. The last date for team registration was ${lastDateSetting.value}.`);
+        }
+      } else {
+        console.error('Invalid date format - expected YYYY-MM-DD, got:', lastDateSetting.value);
+        throw new Error('Invalid date format in team registration deadline');
+      }
+    } catch (dateError) {
+      // If date parsing fails, log and block team update for safety
+      console.error('Error parsing team registration deadline date:', dateError);
+      // Re-throw the error to block team update if date parsing fails
+      throw dateError;
+    }
+  } else {
+    console.log('No team registration deadline setting found - allowing team update');
+  }
+
   try {
     console.log('updateTeamRegistration called with:', { registrationId, member_user_ids, temple_admin_id });
 
@@ -1338,6 +1917,342 @@ async function getTeamParticipants(registrationId) {
   }
 }
 
+// Get team registration details including result
+async function getTeamRegistrationDetails(registrationId) {
+  try {
+    console.log('Fetching team registration details for:', registrationId);
+
+    const registration = await prisma.team_event_registration.findUnique({
+      where: { id: registrationId },
+      include: {
+        temple: true,
+        event_result: {
+          select: {
+            rank: true,
+            points: true
+          }
+        }
+      }
+    });
+
+    if (!registration) {
+      throw new Error('Team registration not found');
+    }
+
+    console.log('Found team registration details:', registration);
+    return registration;
+  } catch (error) {
+    console.error('Error in getTeamRegistrationDetails:', error);
+    throw error;
+  }
+}
+
+// Batch fetch team registrations with participants for multiple registration IDs
+async function getBatchTeamData(registrationIds) {
+  try {
+    console.log('Batch fetching team data for registrations:', registrationIds);
+
+    if (!registrationIds || registrationIds.length === 0) {
+      return {};
+    }
+
+    // Parse all IDs to integers
+    const parsedIds = registrationIds.map(id => parseInt(id)).filter(id => !isNaN(id));
+
+    // Fetch all registrations in a single query
+    const registrations = await prisma.team_event_registration.findMany({
+      where: { 
+        id: { in: parsedIds }
+      },
+      include: {
+        temple: true,
+        event_result: {
+          select: {
+            rank: true,
+            points: true
+          }
+        }
+      }
+    });
+
+    // Collect all member user IDs across all registrations
+    const allMemberIds = new Set();
+    registrations.forEach(registration => {
+      if (registration.member_user_ids) {
+        registration.member_user_ids.split(',').forEach(id => {
+          const parsedId = parseInt(id.trim());
+          if (!isNaN(parsedId)) {
+            allMemberIds.add(parsedId);
+          }
+        });
+      }
+    });
+
+    // Fetch all participants in a single query
+    const participants = await prisma.profile.findMany({
+      where: {
+        id: { in: Array.from(allMemberIds) }
+      },
+      select: {
+        id: true,
+        first_name: true,
+        last_name: true,
+        aadhar_number: true,
+        phone: true,
+        email: true,
+        gender: true,
+        dob: true
+      }
+    });
+
+    // Create a map of participant ID to participant data
+    const participantMap = {};
+    participants.forEach(p => {
+      participantMap[p.id] = p;
+    });
+
+    // Build the result object keyed by registration ID
+    const result = {};
+    registrations.forEach(registration => {
+      const memberUserIds = registration.member_user_ids 
+        ? registration.member_user_ids.split(',').map(id => parseInt(id.trim())).filter(id => !isNaN(id))
+        : [];
+      
+      const teamParticipants = memberUserIds
+        .map(id => participantMap[id])
+        .filter(p => p !== undefined);
+
+      result[registration.id] = {
+        registration: {
+          id: registration.id,
+          temple_id: registration.temple_id,
+          event_id: registration.event_id,
+          temple: registration.temple,
+          event_result: registration.event_result
+        },
+        participants: teamParticipants
+      };
+    });
+
+    console.log('Batch fetched team data for', Object.keys(result).length, 'registrations');
+    return result;
+  } catch (error) {
+    console.error('Error in getBatchTeamData:', error);
+    throw error;
+  }
+}
+
+// Delete a team registration (soft delete)
+async function deleteTeamRegistration(registrationId, templeId) {
+  // Check if team event registration deadline has passed
+  const lastDateSetting = await prisma.settings.findUnique({
+    where: { name: 'REG_LAST_DATE_TEAM' }
+  });
+
+  console.log('Team deletion deadline check:', {
+    settingFound: !!lastDateSetting,
+    settingValue: lastDateSetting?.value
+  });
+
+  if (lastDateSetting && lastDateSetting.value) {
+    try {
+      // Parse the date string (format: 'YYYY-MM-DD' or 'YYYY-M-D')
+      // Create date in local timezone to avoid timezone issues
+      const dateParts = lastDateSetting.value.split('-');
+      if (dateParts.length === 3) {
+        const year = parseInt(dateParts[0], 10);
+        const month = parseInt(dateParts[1], 10) - 1; // Month is 0-indexed
+        const day = parseInt(dateParts[2], 10);
+        
+        // Validate parsed values
+        if (isNaN(year) || isNaN(month) || isNaN(day)) {
+          console.error('Invalid date values:', { year, month, day, original: lastDateSetting.value });
+          throw new Error('Invalid date format in team registration deadline');
+        }
+        
+        // Compare dates at day level (ignore time) using local timezone
+        // Create dates in local timezone to avoid timezone conversion issues
+        const lastDateOnly = new Date(year, month, day);
+        lastDateOnly.setHours(0, 0, 0, 0); // Set to start of day for comparison
+        
+        const currentDateOnly = new Date();
+        currentDateOnly.setHours(0, 0, 0, 0); // Set to start of day for comparison
+        
+        // Format dates for logging (YYYY-MM-DD)
+        const lastDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const currentDateStr = `${currentDateOnly.getFullYear()}-${String(currentDateOnly.getMonth() + 1).padStart(2, '0')}-${String(currentDateOnly.getDate()).padStart(2, '0')}`;
+        
+        console.log('Team deletion date comparison:', {
+          lastDateString: lastDateSetting.value,
+          lastDateParsed: lastDateStr,
+          currentDateStr: currentDateStr,
+          lastDateTimestamp: lastDateOnly.getTime(),
+          currentDateTimestamp: currentDateOnly.getTime(),
+          isAfterDeadline: currentDateOnly > lastDateOnly
+        });
+
+        // Block team deletion if current date is AFTER the last date
+        // This blocks team deletions after the last date
+        if (currentDateOnly > lastDateOnly) {
+          throw new Error(`Team registration deletion closed. The last date for team registration changes was ${lastDateSetting.value}.`);
+        }
+      } else {
+        console.error('Invalid date format - expected YYYY-MM-DD, got:', lastDateSetting.value);
+        throw new Error('Invalid date format in team registration deadline');
+      }
+    } catch (dateError) {
+      // If date parsing fails, log and block team deletion for safety
+      console.error('Error parsing team registration deadline date:', dateError);
+      // Re-throw the error to block team deletion if date parsing fails
+      throw dateError;
+    }
+  } else {
+    console.log('No team registration deadline setting found - allowing team deletion');
+  }
+
+  try {
+    console.log('deleteTeamRegistration called with:', { registrationId, templeId });
+
+    // Find the registration
+    const registration = await prisma.team_event_registration.findUnique({
+      where: { id: registrationId },
+      include: {
+        event: true
+      }
+    });
+
+    if (!registration) {
+      throw new Error('Team registration not found');
+    }
+
+    // Verify the registration belongs to the temple
+    if (registration.temple_id !== templeId) {
+      throw new Error('You can only delete registrations from your own temple');
+    }
+
+    // Log the action before deleting
+    await prisma.audit_log.create({
+      data: {
+        user_id: null,
+        action: 'DELETE_TEAM_REGISTRATION',
+        table_name: 'Team_event_registration',
+        record_id: registrationId,
+        old_value: JSON.stringify(registration),
+        new_value: null
+      }
+    });
+
+    // Hard delete the registration (completely remove from database)
+    await prisma.team_event_registration.delete({
+      where: { id: registrationId }
+    });
+
+    console.log('Team registration permanently deleted:', registrationId);
+    return { success: true, message: 'Team registration deleted successfully' };
+  } catch (error) {
+    console.error('Error in deleteTeamRegistration:', error);
+    throw error;
+  }
+}
+
+// Accept a PENDING team registration (only for mixed gender events with less than 3 ACCEPTED)
+async function acceptTeamRegistration(registrationId, templeId) {
+  try {
+    console.log('acceptTeamRegistration called with:', { registrationId, templeId });
+
+    // Find the registration
+    const registration = await prisma.team_event_registration.findUnique({
+      where: { id: registrationId },
+      include: {
+        event: true
+      }
+    });
+
+    if (!registration) {
+      throw new Error('Team registration not found');
+    }
+
+    // Verify the registration belongs to the temple
+    if (registration.temple_id !== templeId) {
+      throw new Error('You can only accept registrations from your own temple');
+    }
+
+    // Check if registration is PENDING
+    if (registration.status !== 'PENDING') {
+      throw new Error('Only PENDING registrations can be accepted');
+    }
+
+    // Check if it's a mixed gender event
+    if (registration.event.gender !== 'MIXED') {
+      throw new Error('Accept functionality is only for mixed gender events');
+    }
+
+    // Check the count of ACCEPTED teams for this event for the same year
+    const teamYear = registration.year || new Date().getFullYear();
+    const acceptedTeamsCount = await prisma.team_event_registration.count({
+      where: {
+        temple_id: templeId,
+        event_id: registration.event_id,
+        year: teamYear,
+        is_deleted: false,
+        status: 'ACCEPTED'
+      }
+    });
+
+    console.log('Current ACCEPTED teams count:', acceptedTeamsCount);
+
+    if (acceptedTeamsCount >= 3) {
+      throw new Error('Cannot accept more teams. Maximum 3 teams with ACCEPTED status allowed for mixed gender events.');
+    }
+
+    // Update the registration status to ACCEPTED
+    const updatedRegistration = await prisma.team_event_registration.update({
+      where: { id: registrationId },
+      data: {
+        status: 'ACCEPTED'
+      }
+    });
+
+    // Log the action
+    await prisma.audit_log.create({
+      data: {
+        user_id: null,
+        action: 'ACCEPT_TEAM_REGISTRATION',
+        table_name: 'Team_event_registration',
+        record_id: registrationId,
+        old_value: JSON.stringify(registration),
+        new_value: JSON.stringify(updatedRegistration)
+      }
+    });
+
+    console.log('Team registration accepted successfully:', registrationId);
+    return { success: true, message: 'Team registration accepted successfully' };
+  } catch (error) {
+    console.error('Error in acceptTeamRegistration:', error);
+    throw error;
+  }
+}
+
+// Get count of ACCEPTED teams for an event in a temple
+async function getAcceptedTeamsCount(templeId, eventId, year = null) {
+  try {
+    const currentYear = year ? parseInt(year) : new Date().getFullYear();
+    const count = await prisma.team_event_registration.count({
+      where: {
+        temple_id: templeId,
+        event_id: eventId,
+        year: currentYear,
+        is_deleted: false,
+        status: 'ACCEPTED'
+      }
+    });
+    return count;
+  } catch (error) {
+    console.error('Error in getAcceptedTeamsCount:', error);
+    throw error;
+  }
+}
+
 export {
   registerParticipant,
   unregisterParticipant,
@@ -1356,5 +2271,10 @@ export {
   updateTeamEventResult,
   getEventResultId,
   getEventResultIdWithZeroPoints,
-  getTeamParticipants
+  getTeamParticipants,
+  getTeamRegistrationDetails,
+  getBatchTeamData,
+  deleteTeamRegistration,
+  acceptTeamRegistration,
+  getAcceptedTeamsCount
 }; 

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
+import { isAuthenticated, getCurrentUser, clearAuthData } from '../utils/tokenUtils';
 
 const ProtectedRoute = ({ children, requiredRole = null }) => {
   const [isLoading, setIsLoading] = useState(true);
@@ -8,38 +9,48 @@ const ProtectedRoute = ({ children, requiredRole = null }) => {
 
   useEffect(() => {
     const checkAccess = () => {
-      const token = localStorage.getItem('token');
+      // Check if user is authenticated with valid token
+      const isUserAuthenticated = isAuthenticated();
       
-      if (!token) {
+      if (!isUserAuthenticated) {
+        // Clear any invalid/expired tokens
+        clearAuthData();
         setHasAccess(false);
         setIsLoading(false);
         return;
       }
 
       try {
-        // Decode JWT token to get user info
-        const payload = JSON.parse(atob(token.split('.')[1]));
-        setUser(payload);
+        // Get current user from valid token
+        const user = getCurrentUser();
+        setUser(user);
         
         if (requiredRole) {
           // Check if user has the required role
-          // VIEWER = 4, TEMPLE_ADMIN = 2, STAFF = 3, PARTICIPANT = 1, ADMIN = 5
+          // VIEWER = 4, TEMPLE_ADMIN = 2, STAFF = 3, PARTICIPANT = 1, ADMIN = 5, GROUND_STAFF = 6
           const roleMap = {
             'VIEWER': 4,
             'TEMPLE_ADMIN': 2,
             'STAFF': 3,
             'PARTICIPANT': 1,
-            'ADMIN': 5
+            'ADMIN': 5,
+            'GROUND_STAFF': 6
           };
           
-          const requiredRoleId = roleMap[requiredRole];
-          setHasAccess(payload.role === requiredRoleId);
+          if (Array.isArray(requiredRole)) {
+            const requiredRoleIds = requiredRole.map(r => typeof r === 'string' ? roleMap[r] : r);
+            setHasAccess(requiredRoleIds.includes(user.role));
+          } else {
+            const requiredRoleId = typeof requiredRole === 'string' ? roleMap[requiredRole] : requiredRole;
+            setHasAccess(user.role === requiredRoleId);
+          }
         } else {
           // If no specific role required, just check if user is authenticated
           setHasAccess(true);
         }
       } catch (error) {
-        console.error('Error decoding token:', error);
+        console.error('Error checking access:', error);
+        clearAuthData();
         setHasAccess(false);
       } finally {
         setIsLoading(false);
@@ -70,8 +81,8 @@ const ProtectedRoute = ({ children, requiredRole = null }) => {
           <h1 className="text-2xl font-bold text-[#2A2A2A] mb-2">Access Denied</h1>
           <p className="text-[#5A5A5A] mb-4">
             {requiredRole 
-              ? `You need ${requiredRole} privileges to access this page.`
-              : 'You need to be logged in to access this page.'
+              ? `You dont have required privileges to access this page.`
+              : 'You dont have required privileges to access this page.'
             }
           </p>
           <div className="space-y-2">

@@ -3,11 +3,9 @@ import { body, validationResult } from 'express-validator';
 import * as userService from '../services/userService.js';
 import * as eventService from '../services/eventService.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
-import { TEMPLES } from '../constants.js';
-import { PrismaClient } from '@prisma/client';
-import { sensitiveOperationLimiter } from '../middleware/rateLimiter.js';
+import { TEMPLES, getBibNumber } from '../constants.js';
+import prisma from '../utils/prismaClient.js';
 
-const prisma = new PrismaClient();
 const router = express.Router();
 
 /**
@@ -556,12 +554,19 @@ router.get('/users/:id', authenticate, requireRole('ADMIN'), async (req, res) =>
  *       500:
  *         description: Server error
  */
-router.put('/users/:id/update-role', sensitiveOperationLimiter, authenticate, requireRole('ADMIN'), async (req, res) => {
+router.put('/users/:id/update-role', authenticate, requireRole('ADMIN'), async (req, res) => {
   try {
     const userId = parseInt(req.params.id);
     const { role_id } = req.body;
 
-    if (!role_id || ![1, 2, 3, 4, 5].includes(role_id)) {
+    if (!role_id) {
+      return res.status(400).json({ error: 'Role ID is required' });
+    }
+
+    const roleExists = await prisma.mst_role.findUnique({
+      where: { id: parseInt(role_id) }
+    });
+    if (!roleExists) {
       return res.status(400).json({ error: 'Invalid role ID' });
     }
 
@@ -685,7 +690,7 @@ router.get('/roles', authenticate, requireRole('ADMIN'), async (req, res) => {
  *       500:
  *         description: Server error
  */
-router.get('/temples', authenticate, requireRole('ADMIN'), async (req, res) => {
+router.get('/temples', authenticate, requireRole('ADMIN',), async (req, res) => {
   try {
     const temples = await prisma.mst_temple.findMany({
       where: { is_deleted: false },
@@ -752,7 +757,9 @@ router.get('/temples', authenticate, requireRole('ADMIN'), async (req, res) => {
  */
 router.get('/temple-management', authenticate, requireRole('ADMIN'), async (req, res) => {
   try {
-    console.log('Fetching temple management data...');
+    const { year } = req.query;
+    const currentYear = year ? parseInt(year) : new Date().getFullYear();
+    console.log(`Fetching temple management data for year: ${currentYear}...`);
     
     // Get all temples
     const temples = await prisma.mst_temple.findMany({
@@ -768,8 +775,8 @@ router.get('/temple-management', authenticate, requireRole('ADMIN'), async (req,
         try {
           console.log(`Processing temple: ${temple.name} (ID: ${temple.id})`);
           
-          // Get temple admin contact information
-          const templeAdmin = await prisma.profile.findFirst({
+          // Get all temple admin contact information
+          const templeAdmins = await prisma.profile.findMany({
             where: {
               temple_id: temple.id,
               role_id: 2, // TEMPLE_ADMIN role
@@ -789,7 +796,7 @@ router.get('/temple-management', authenticate, requireRole('ADMIN'), async (req,
               where: {
                 user: { temple_id: temple.id },
                 is_deleted: false,
-                year: new Date().getFullYear()  // Only count current year data
+                year: currentYear  // Only count current year data
               }
             }),
             prisma.ind_event_registration.count({
@@ -797,7 +804,7 @@ router.get('/temple-management', authenticate, requireRole('ADMIN'), async (req,
                 user: { temple_id: temple.id },
                 status: 'ACCEPTED',
                 is_deleted: false,
-                year: new Date().getFullYear()  // Only count current year data
+                year: currentYear  // Only count current year data
               }
             }),
             prisma.ind_event_registration.count({
@@ -805,7 +812,7 @@ router.get('/temple-management', authenticate, requireRole('ADMIN'), async (req,
                 user: { temple_id: temple.id },
                 status: 'PENDING',
                 is_deleted: false,
-                year: new Date().getFullYear()  // Only count current year data
+                year: currentYear  // Only count current year data
               }
             }),
             prisma.ind_event_registration.count({
@@ -813,7 +820,7 @@ router.get('/temple-management', authenticate, requireRole('ADMIN'), async (req,
                 user: { temple_id: temple.id },
                 status: 'DECLINED',
                 is_deleted: false,
-                year: new Date().getFullYear()  // Only count current year data
+                year: currentYear  // Only count current year data
               }
             })
           ]);
@@ -826,7 +833,7 @@ router.get('/temple-management', authenticate, requireRole('ADMIN'), async (req,
               user: { temple_id: temple.id },
               status: 'ACCEPTED',
               is_deleted: false,
-              year: new Date().getFullYear(),  // Only count current year data
+              year: currentYear,  // Only count current year data
               event_result: {
                 isNot: null
               }
@@ -842,6 +849,7 @@ router.get('/temple-management', authenticate, requireRole('ADMIN'), async (req,
               temple_id: temple.id,
               status: 'ACCEPTED',
               is_deleted: false,
+              year: currentYear,  // Only count current year data
               event_result: {
                 isNot: null
               }
@@ -870,11 +878,11 @@ router.get('/temple-management', authenticate, requireRole('ADMIN'), async (req,
             accepted_participants: acceptedParticipants,
             pending_participants: pendingParticipants,
             declined_participants: declinedParticipants,
-            temple_admin: templeAdmin ? {
-              name: `${templeAdmin.first_name} ${templeAdmin.last_name || ''}`.trim(),
-              email: templeAdmin.email,
-              phone: templeAdmin.phone
-            } : null
+            temple_admins: templeAdmins.map(admin => ({
+              name: `${admin.first_name} ${admin.last_name || ''}`.trim(),
+              email: admin.email,
+              phone: admin.phone
+            }))
           };
         } catch (templeError) {
           console.error(`Error processing temple ${temple.name}:`, templeError);
@@ -886,7 +894,7 @@ router.get('/temple-management', authenticate, requireRole('ADMIN'), async (req,
             accepted_participants: 0,
             pending_participants: 0,
             declined_participants: 0,
-            temple_admin: null
+            temple_admins: []
           };
         }
       })
@@ -990,14 +998,16 @@ router.get('/temple-management', authenticate, requireRole('ADMIN'), async (req,
  */
 router.get('/participants', authenticate, requireRole('ADMIN'), async (req, res) => {
   try {
-    const { event_ids, status, temple_id } = req.query;
+    const { event_ids, status, temple_id, year } = req.query;
     
-    console.log('Admin participants request:', { event_ids, status, temple_id });
+    console.log('Admin participants request:', { event_ids, status, temple_id, year });
+
+    const selectedYear = year ? parseInt(year) : new Date().getFullYear();
 
     // Build where clause
     const where = {
       is_deleted: false,
-      year: new Date().getFullYear()  // Only show current year data
+      year: selectedYear
     };
 
     // Add event filter
@@ -1071,9 +1081,10 @@ router.get('/participants', authenticate, requireRole('ADMIN'), async (req, res)
 
     console.log('Found participants:', participants.length);
 
-    // Transform the data to include event name from event_type
+    // Transform the data to include event name from event_type and bib_number
     const transformedParticipants = participants.map(participant => ({
       ...participant,
+      bib_number: getBibNumber(participant.user?.temple?.id || participant.user?.temple_id, participant.user?.id),
       event: {
         ...participant.event,
         name: participant.event.event_type.name
@@ -1094,22 +1105,10 @@ router.get('/participants', authenticate, requireRole('ADMIN'), async (req, res)
  *   get:
  *     tags: [Admin]
  *     summary: Get all teams
- *     description: Retrieve all teams with their details and member counts
+ *     description: Retrieve all teams with their details and member counts (no pagination)
  *     security:
  *       - bearerAuth: []
  *     parameters:
- *       - in: query
- *         name: page
- *         schema:
- *           type: integer
- *           default: 1
- *         description: Page number for pagination
- *       - in: query
- *         name: limit
- *         schema:
- *           type: integer
- *           default: 10
- *         description: Number of teams per page
  *       - in: query
  *         name: temple_id
  *         schema:
@@ -1125,7 +1124,8 @@ router.get('/participants', authenticate, requireRole('ADMIN'), async (req, res)
  *         schema:
  *           type: string
  *           enum: [PENDING, ACCEPTED, DECLINED]
- *         description: Filter by team status
+ *           default: ACCEPTED
+ *         description: Filter by team status (defaults to ACCEPTED)
  *     responses:
  *       200:
  *         description: Teams retrieved successfully
@@ -1180,17 +1180,9 @@ router.get('/participants', authenticate, requireRole('ADMIN'), async (req, res)
  *                             type: integer
  *                           rank:
  *                             type: integer
- *                 pagination:
- *                   type: object
- *                   properties:
- *                     page:
- *                       type: integer
- *                     limit:
- *                       type: integer
- *                     total:
- *                       type: integer
- *                     totalPages:
- *                       type: integer
+ *                 total_count:
+ *                   type: integer
+ *                   description: Total number of teams
  *       401:
  *         description: Unauthorized
  *       403:
@@ -1200,16 +1192,22 @@ router.get('/participants', authenticate, requireRole('ADMIN'), async (req, res)
  */
 router.get('/teams', authenticate, requireRole('ADMIN'), async (req, res) => {
   try {
-    const { page = 1, limit = 10, temple_id, event_id, status } = req.query;
-    const offset = (page - 1) * limit;
+    console.log('Teams API called');
+    const { temple_id, event_id, status, year } = req.query;
+
+    const selectedYear = year ? parseInt(year) : new Date().getFullYear();
 
     let whereClause = {
-      year: new Date().getFullYear()  // Only show current year data
+      is_deleted: false,
+      year: selectedYear
     };
     
     if (temple_id) whereClause.temple_id = parseInt(temple_id);
     if (event_id) whereClause.event_id = parseInt(event_id);
-    if (status) whereClause.status = status;
+    // Default to ACCEPTED status, but allow override via query param
+    whereClause.status = status || 'ACCEPTED';
+
+    console.log('Where clause:', whereClause);
 
     const teams = await prisma.team_event_registration.findMany({
       where: whereClause,
@@ -1222,7 +1220,9 @@ router.get('/teams', authenticate, requireRole('ADMIN'), async (req, res) => {
           }
         },
         event: {
-          include: {
+          select: {
+            id: true,
+            gender: true,
             event_type: {
               select: {
                 id: true,
@@ -1247,12 +1247,12 @@ router.get('/teams', authenticate, requireRole('ADMIN'), async (req, res) => {
           }
         }
       },
-      skip: offset,
-      take: parseInt(limit),
       orderBy: {
         created_at: 'desc'
       }
     });
+
+    console.log('Teams found:', teams.length);
 
     // Add member count and fetch member details for each team
     const teamsWithMemberCount = teams.map(team => {
@@ -1265,20 +1265,21 @@ router.get('/teams', authenticate, requireRole('ADMIN'), async (req, res) => {
       };
     });
 
-    const total = await prisma.team_event_registration.count({ where: whereClause });
-
     res.json({
       teams: teamsWithMemberCount,
-      pagination: {
-        current_page: parseInt(page),
-        total_pages: Math.ceil(total / limit),
-        total_count: total,
-        limit: parseInt(limit)
-      }
+      total_count: teamsWithMemberCount.length
     });
   } catch (error) {
     console.error('Error fetching teams:', error);
-    res.status(500).json({ error: 'Failed to fetch teams' });
+    console.error('Error details:', {
+      message: error.message,
+      stack: error.stack,
+      name: error.name
+    });
+    res.status(500).json({ 
+      error: 'Failed to fetch teams',
+      details: error.message 
+    });
   }
 });
 
@@ -1327,13 +1328,37 @@ router.get('/teams', authenticate, requireRole('ADMIN'), async (req, res) => {
  */
 router.get('/events', authenticate, requireRole('ADMIN'), async (req, res) => {
   try {
+    const currentYear = req.query.year ? parseInt(req.query.year) : new Date().getFullYear();
+
     const events = await prisma.mst_event.findMany({
       where: { is_deleted: false },
       include: {
         event_type: true,
         age_category: true,
+        schedules: {
+          where: { is_deleted: false },
+          orderBy: { start_time: 'asc' },
+          take: 1
+        },
         registrations: {
-          where: { is_deleted: false }
+          where: {
+            is_deleted: false,
+            year: currentYear
+          },
+          select: {
+            id: true,
+            event_result_id: true
+          }
+        },
+        team_registrations: {
+          where: {
+            is_deleted: false,
+            year: currentYear
+          },
+          select: {
+            id: true,
+            event_result_id: true
+          }
         }
       },
       orderBy: [
@@ -1343,16 +1368,29 @@ router.get('/events', authenticate, requireRole('ADMIN'), async (req, res) => {
       ]
     });
 
-    // Transform events to include registration count
-    const transformedEvents = events.map(event => ({
-      id: event.id,
-      name: event.event_type.name,
-      event_type: event.event_type,
-      age_category: event.age_category,
-      gender: event.gender,
-      is_closed: event.is_closed,
-      registrations_count: event.registrations.length
-    }));
+    // Transform events to include registration count and has_results flag
+    const transformedEvents = events.map(event => {
+      // Check if any individual registration has results
+      const hasIndividualResults = event.registrations.some(reg => reg.event_result_id !== null);
+      // Check if any team registration has results
+      const hasTeamResults = event.team_registrations.some(reg => reg.event_result_id !== null);
+      // Event has results if either individual or team registrations have results
+      const has_results = hasIndividualResults || hasTeamResults;
+      // Get the first schedule's start_time if available
+      const start_time = event.schedules?.[0]?.start_time || null;
+
+      return {
+        id: event.id,
+        name: event.event_type.name,
+        event_type: event.event_type,
+        age_category: event.age_category,
+        gender: event.gender,
+        is_closed: event.is_closed,
+        registrations_count: event.registrations.length,
+        has_results: has_results,
+        start_time: start_time
+      };
+    });
 
     res.json({ events: transformedEvents });
   } catch (error) {
@@ -1404,7 +1442,7 @@ router.get('/events', authenticate, requireRole('ADMIN'), async (req, res) => {
  *       500:
  *         description: Server error
  */
-router.put('/participants/:registrationId/update-status', sensitiveOperationLimiter, authenticate, requireRole('ADMIN'), async (req, res) => {
+router.put('/participants/:registrationId/update-status', authenticate, requireRole('ADMIN'), async (req, res) => {
   try {
     const registrationId = parseInt(req.params.registrationId);
     const { status } = req.body;

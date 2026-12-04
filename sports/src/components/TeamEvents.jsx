@@ -28,7 +28,7 @@ const CollapsibleList = ({ title, children }) => {
                 {title}
                 <span>{open ? '-' : '+'}</span>
             </button>
-            {open && <div className="p-4 bg-white rounded-b">{children}</div>}
+            {open && <div className="p-1 bg-white rounded-b">{children}</div>}
         </div>
     );
 };
@@ -40,6 +40,32 @@ const TeamEvents = () => {
     const [userProfile, setUserProfile] = useState(null);
     const [events, setEvents] = useState([]);
     const [registeredTeams, setRegisteredTeams] = useState([]);
+    
+    // Modal states
+    const [showModal, setShowModal] = useState(false);
+    const [modalType, setModalType] = useState('error'); // 'success', 'error', 'info', 'confirm'
+    const [modalTitle, setModalTitle] = useState('');
+    const [modalMessage, setModalMessage] = useState('');
+    const [pendingDeleteTeamId, setPendingDeleteTeamId] = useState(null);
+
+    // Fetch registered teams for current year
+    const fetchRegisteredTeams = async () => {
+        try {
+            const currentYear = new Date().getFullYear();
+            const teamsResponse = await eventAPI.getTempleTeams({ year: currentYear });
+            const currentYearTeams = Array.isArray(teamsResponse)
+                ? teamsResponse.filter(team => {
+                    const teamYear = team.year ? Number(team.year) : (team.created_at ? new Date(team.created_at).getFullYear() : null);
+                    return teamYear === currentYear;
+                })
+                : [];
+            setRegisteredTeams(currentYearTeams);
+            return currentYearTeams;
+        } catch (err) {
+            console.error('Error fetching registered teams:', err);
+            return [];
+        }
+    };
 
     // Fetch user profile, events, and registered teams on component mount
     useEffect(() => {
@@ -53,9 +79,8 @@ const TeamEvents = () => {
                 const eventsResponse = await eventAPI.getTeamEvents();
                 setEvents(eventsResponse);
 
-                // Fetch registered teams
-                const teamsResponse = await eventAPI.getTempleTeams();
-                setRegisteredTeams(teamsResponse);
+                // Fetch registered teams for current year
+                await fetchRegisteredTeams();
             } catch (error) {
                 console.error('Error fetching data:', error);
                 setError('Failed to fetch data');
@@ -64,6 +89,40 @@ const TeamEvents = () => {
 
         fetchData();
     }, []);
+
+    // Modal helper functions
+    const showErrorModal = (title, message) => {
+        setModalType('error');
+        setModalTitle(title);
+        setModalMessage(message);
+        setShowModal(true);
+    };
+
+    const showSuccessModal = (title, message) => {
+        setModalType('success');
+        setModalTitle(title);
+        setModalMessage(message);
+        setShowModal(true);
+        
+        // Auto-close success modal after 3 seconds
+        setTimeout(() => {
+            closeModal();
+        }, 3000);
+    };
+
+    const showConfirmModal = (title, message) => {
+        setModalType('confirm');
+        setModalTitle(title);
+        setModalMessage(message);
+        setShowModal(true);
+    };
+
+    const closeModal = () => {
+        setShowModal(false);
+        setModalTitle('');
+        setModalMessage('');
+        setPendingDeleteTeamId(null);
+    };
 
     const handleSubmit = async (eventName, gender, players, registrationId = null) => {
         try {
@@ -75,7 +134,8 @@ const TeamEvents = () => {
             // Require all player fields to be filled
             const allFieldsFilled = players.every(player => player.name && player.aadharNumber && player.profileId);
             if (!allFieldsFilled) {
-                setError('Please fill in all player fields before submitting.');
+                showErrorModal('Validation Error', 'Please fill in all player fields before submitting.');
+                setLoading(false);
                 return;
             }
 
@@ -83,19 +143,22 @@ const TeamEvents = () => {
             const validPlayers = players.filter(player => player.name && player.profileId);
 
             if (validPlayers.length === 0) {
-                setError('Please add at least one player');
+                showErrorModal('Validation Error', 'Please add at least one player');
+                setLoading(false);
                 return;
             }
 
             if (!userProfile) {
-                setError('User profile not found. Please refresh the page.');
+                showErrorModal('Error', 'User profile not found. Please refresh the page.');
+                setLoading(false);
                 return;
             }
 
             // Get event ID based on event name and gender
             const eventId = getEventId(eventName, gender);
             if (!eventId) {
-                setError('Invalid event');
+                showErrorModal('Error', 'Invalid event');
+                setLoading(false);
                 return;
             }
 
@@ -104,22 +167,23 @@ const TeamEvents = () => {
                 const response = await eventAPI.updateTeam(registrationId, {
                     member_user_ids: validPlayers.map(player => player.profileId)
                 });
-                setSuccess('Team updated successfully!');
+                showSuccessModal('Success', 'Team updated successfully!');
             } else {
-                // Register new team
-            const response = await eventAPI.registerTeam({
+                // Register new team for the current year
+                const currentYear = new Date().getFullYear();
+                const response = await eventAPI.registerTeam({
                     temple_id: userProfile.temple_id,
-                event_id: eventId,
+                    event_id: eventId,
+                    year: currentYear,
                     member_user_ids: validPlayers.map(player => player.profileId)
-            });
-            setSuccess('Team registered successfully!');
+                });
+                showSuccessModal('Success', 'Team registered successfully!');
             }
             
-            // Refresh registered teams
-            const teamsResponse = await eventAPI.getTempleTeams();
-            setRegisteredTeams(teamsResponse);
+            // Refresh registered teams for current year
+            await fetchRegisteredTeams();
         } catch (err) {
-            setError(err.message || 'Error processing team');
+            showErrorModal('Error', err.message || 'Error processing team');
         } finally {
             setLoading(false);
         }
@@ -140,8 +204,8 @@ const TeamEvents = () => {
                 eventTypeName === searchName.replace('4x100', '100 x 4') ||
                 eventTypeName === searchName.replace('100 x 4', '4x100');
             
-            // Handle gender matching - ALL gender events should match any gender
-            const genderMatches = e.gender === gender || e.gender === 'ALL';
+            // Handle gender matching - ALL gender events should match MIXED gender events
+            const genderMatches = e.gender === gender || (gender === 'ALL' && e.gender === 'MIXED');
             
             return matches && genderMatches;
         });
@@ -154,10 +218,15 @@ const TeamEvents = () => {
         return event?.event_type?.name || 'Unknown Event';
     };
 
-    // Helper function to get registered teams for an event
+    // Helper function to get registered teams for an event (strictly current year)
     const getRegisteredTeams = (eventName, gender) => {
         const eventId = getEventId(eventName, gender);
-        return registeredTeams.filter(team => team.event_id === eventId);
+        const currentYear = new Date().getFullYear();
+        return registeredTeams.filter(team => {
+            if (team.event_id !== eventId) return false;
+            const teamYear = team.year ? Number(team.year) : (team.created_at ? new Date(team.created_at).getFullYear() : null);
+            return teamYear === currentYear;
+        });
     };
 
     // Helper function to get registered team for an event (for backward compatibility)
@@ -166,10 +235,65 @@ const TeamEvents = () => {
         return teams.length > 0 ? teams[0] : null;
     };
 
+    // Get count of ACCEPTED teams for an event in current year
+    const getAcceptedTeamsCount = (eventName, gender) => {
+        const eventId = getEventId(eventName, gender);
+        const currentYear = new Date().getFullYear();
+        return registeredTeams.filter(team => {
+            if (team.event_id !== eventId || team.status !== 'ACCEPTED') return false;
+            const teamYear = team.year ? Number(team.year) : (team.created_at ? new Date(team.created_at).getFullYear() : null);
+            return teamYear === currentYear;
+        }).length;
+    };
+
+    // Handler for deleting a team
+    // Opens the confirmation modal; the actual delete runs in confirmDeleteTeam
+    const handleDeleteTeam = (teamId) => {
+        setPendingDeleteTeamId(teamId);
+        showConfirmModal('Delete Team', 'Are you sure you want to delete this team registration? This action cannot be undone.');
+    };
+
+    const confirmDeleteTeam = async () => {
+        const teamId = pendingDeleteTeamId;
+        closeModal();
+        if (!teamId) return;
+
+        try {
+            setLoading(true);
+            await eventAPI.deleteTeam(teamId);
+            showSuccessModal('Success', 'Team deleted successfully!');
+            
+            // Refresh registered teams for current year
+            await fetchRegisteredTeams();
+        } catch (err) {
+            showErrorModal('Error', err.message || 'Failed to delete team');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // Handler for accepting a PENDING team
+    const handleAcceptTeam = async (teamId) => {
+        try {
+            setLoading(true);
+            await eventAPI.acceptTeam(teamId);
+            showSuccessModal('Success', 'Team accepted successfully!');
+            
+            // Refresh registered teams for current year
+            await fetchRegisteredTeams();
+        } catch (err) {
+            showErrorModal('Error', err.message || 'Failed to accept team');
+        } finally {
+            setLoading(false);
+        }
+    };
+
     const TeamForm = ({ eventName, playerCount, gender, buttonColor }) => {
         const registeredTeams = getRegisteredTeams(eventName, gender);
         const isEditing = registeredTeams.length > 0;
         const isMixedGender = gender === 'ALL';
+        const acceptedTeamsCount = getAcceptedTeamsCount(eventName, gender);
+        const canAcceptMore = isMixedGender && acceptedTeamsCount < 3;
         
         // Initialize players with empty array
         const initialPlayers = Array(playerCount).fill({ name: '', aadharNumber: '', profileId: '' });
@@ -229,19 +353,29 @@ const TeamEvents = () => {
         }, [playerCount]);
 
         // Fetch temple users for autocomplete
-        const fetchTempleUsers = async (searchTerm) => {
+        const fetchTempleUsers = async (searchTerm, playerIndex) => {
             try {
                 setLoadingSuggestions(true);
                 const response = await userAPI.getTempleUsers();
                 
                 const templeUsers = response;
                 
-                // Filter users whose Aadhaar number starts with the search term
+                // Filter users whose Aadhaar number starts with the search term and match gender
                 const filteredUsers = templeUsers.filter(user => {
                     if (!user.aadhar_number) return false;
                     const aadharStr = user.aadhar_number.toString();
                     const searchStr = searchTerm.toString();
-                    return aadharStr.startsWith(searchStr);
+                    const aadharMatches = aadharStr.startsWith(searchStr);
+                    
+                    // For mixed gender events (ALL), filter by position
+                    if (gender === 'ALL') {
+                        // First player (index 0) should be MALE, second player (index 1) should be FEMALE
+                        const expectedGender = playerIndex === 0 ? 'MALE' : 'FEMALE';
+                        return aadharMatches && user.gender === expectedGender;
+                    }
+                    
+                    // For specific gender events, filter by gender
+                    return aadharMatches && user.gender === gender;
                 });
                 
                 setSuggestions(filteredUsers);
@@ -254,9 +388,9 @@ const TeamEvents = () => {
         };
 
         // Debounced search for suggestions
-        const debouncedFetchSuggestions = useDebounce((searchTerm) => {
+        const debouncedFetchSuggestions = useDebounce((searchTerm, playerIndex) => {
             if (searchTerm.length >= 1) {
-                fetchTempleUsers(searchTerm);
+                fetchTempleUsers(searchTerm, playerIndex);
             } else {
                 setSuggestions([]);
             }
@@ -278,6 +412,27 @@ const TeamEvents = () => {
                     setErrors(prev => {
                         const newState = [...prev];
                         newState[index] = 'User belongs to a different temple';
+                        return newState;
+                    });
+                    return;
+                }
+
+                // For mixed gender events, validate gender based on position
+                if (gender === 'ALL') {
+                    const expectedGender = index === 0 ? 'MALE' : 'FEMALE';
+                    if (user.gender !== expectedGender) {
+                        setErrors(prev => {
+                            const newState = [...prev];
+                            newState[index] = `Position ${index + 1} must be ${expectedGender}`;
+                            return newState;
+                        });
+                        return;
+                    }
+                } else if (user.gender !== gender) {
+                    // For specific gender events, validate gender matches
+                    setErrors(prev => {
+                        const newState = [...prev];
+                        newState[index] = `This event is for ${gender} participants only`;
                         return newState;
                     });
                     return;
@@ -360,7 +515,7 @@ const TeamEvents = () => {
                 });
 
                 // Fetch suggestions
-                debouncedFetchSuggestions(value);
+                debouncedFetchSuggestions(value, index);
 
                 // Only search for exact match if Aadhaar number is 12 digits
                 if (value.length === 12) {
@@ -384,6 +539,27 @@ const TeamEvents = () => {
                     return newState;
                 });
                 return; // Don't set the suggestion if duplicate
+            }
+
+            // For mixed gender events, validate gender based on position
+            if (gender === 'ALL') {
+                const expectedGender = index === 0 ? 'MALE' : 'FEMALE';
+                if (suggestion.gender !== expectedGender) {
+                    setErrors(prev => {
+                        const newState = [...prev];
+                        newState[index] = `Position ${index + 1} must be ${expectedGender}`;
+                        return newState;
+                    });
+                    return; // Don't set the suggestion if gender doesn't match position
+                }
+            } else if (suggestion.gender !== gender) {
+                // For specific gender events, validate gender matches
+                setErrors(prev => {
+                    const newState = [...prev];
+                    newState[index] = `This event is for ${gender} participants only`;
+                    return newState;
+                });
+                return; // Don't set the suggestion if gender doesn't match
             }
 
             setPlayers(prev => {
@@ -421,7 +597,7 @@ const TeamEvents = () => {
             const uniqueAadharNumbers = new Set(aadharNumbers);
             
             if (aadharNumbers.length !== uniqueAadharNumbers.size) {
-                setError('Team cannot have duplicate members. Please remove duplicates before submitting.');
+                showErrorModal('Validation Error', 'Team cannot have duplicate members. Please remove duplicates before submitting.');
                 return;
             }
 
@@ -430,7 +606,7 @@ const TeamEvents = () => {
             if (gender === 'ALL') {
                 const validPlayers = players.filter(player => player.aadharNumber && player.profileId);
                 if (validPlayers.length !== 2) {
-                    setError('Mixed gender events must have exactly 2 participants.');
+                    showErrorModal('Validation Error', 'Mixed gender events must have exactly 2 participants.');
                     return;
                 }
 
@@ -441,7 +617,7 @@ const TeamEvents = () => {
                     return teamAadhaars === thisTeamAadhaars && (!editMode || team.id !== editingTeamId);
                 });
                 if (duplicateTeam) {
-                    setError('This team is already registered for this event.');
+                    showErrorModal('Registration Error', 'This team is already registered for this event.');
                     return;
                 }
 
@@ -449,7 +625,7 @@ const TeamEvents = () => {
                 const allRegisteredAadhaars = registeredTeams.flatMap(team => team.members.map(m => m.aadhar_number));
                 const duplicatePlayer = validPlayers.some(p => allRegisteredAadhaars.includes(p.aadharNumber) && (!editMode || !registeredTeams.some(team => team.id === editingTeamId && team.members.some(m => m.aadhar_number === p.aadharNumber))));
                 if (duplicatePlayer) {
-                    setError('One or both participants are already registered in another team for this event.');
+                    showErrorModal('Registration Error', 'One or both participants are already registered in another team for this event.');
                     return;
                 }
 
@@ -463,17 +639,17 @@ const TeamEvents = () => {
                         const playerGenders = responses.map(response => response.gender);
                         // Check that first player is MALE and second player is FEMALE
                         if (playerGenders[0] !== 'MALE') {
-                            setError('First participant must be MALE.');
+                            showErrorModal('Validation Error', 'First participant must be MALE.');
                             return;
                         }
                         if (playerGenders[1] !== 'FEMALE') {
-                            setError('Second participant must be FEMALE.');
+                            showErrorModal('Validation Error', 'Second participant must be FEMALE.');
                             return;
                         }
                         // If validation passes, proceed with submission
                         handleSubmit(eventName, gender, players, editingTeamId);
                     } catch (error) {
-                        setError('Error validating participant genders. Please try again.');
+                        showErrorModal('Error', 'Error validating participant genders. Please try again.');
                     }
                 };
                 validateMixedGender();
@@ -487,14 +663,36 @@ const TeamEvents = () => {
 
         const handleEditTeam = (team) => {
             // Set the team data for editing
-            const teamPlayers = Array(playerCount).fill({ name: '', aadharNumber: '', profileId: '' }).map((_, index) => {
-                const member = team.members[index];
-                return member ? {
-                    name: `${member.first_name} ${member.last_name || ''}`.trim(),
-                    aadharNumber: member.aadhar_number || '',
-                    profileId: member.id
-                } : { name: '', aadharNumber: '', profileId: '' };
-            });
+            let teamPlayers;
+            
+            if (isMixedGender) {
+                // For mixed gender events, sort members by gender: MALE first, then FEMALE
+                const sortedMembers = team.members.sort((a, b) => {
+                    if (a.gender === 'MALE' && b.gender === 'FEMALE') return -1;
+                    if (a.gender === 'FEMALE' && b.gender === 'MALE') return 1;
+                    return 0;
+                });
+                
+                teamPlayers = Array(playerCount).fill({ name: '', aadharNumber: '', profileId: '' }).map((_, index) => {
+                    const member = sortedMembers[index];
+                    return member ? {
+                        name: `${member.first_name} ${member.last_name || ''}`.trim(),
+                        aadharNumber: member.aadhar_number || '',
+                        profileId: member.id
+                    } : { name: '', aadharNumber: '', profileId: '' };
+                });
+            } else {
+                // For single gender events, use original order
+                teamPlayers = Array(playerCount).fill({ name: '', aadharNumber: '', profileId: '' }).map((_, index) => {
+                    const member = team.members[index];
+                    return member ? {
+                        name: `${member.first_name} ${member.last_name || ''}`.trim(),
+                        aadharNumber: member.aadhar_number || '',
+                        profileId: member.id
+                    } : { name: '', aadharNumber: '', profileId: '' };
+                });
+            }
+            
             setPlayers(teamPlayers);
             setEditingTeamId(team.id);
             setEditMode(true);
@@ -518,24 +716,71 @@ const TeamEvents = () => {
                 {/* Show existing teams for mixed gender events */}
                 {isMixedGender && registeredTeams.length > 0 && (
                     <div className="mb-6">
-                        <h4 className="text-lg font-semibold mb-3 text-[#2A2A2A]">Registered Teams ({registeredTeams.length})</h4>
+                        <h4 className="text-lg font-semibold mb-3 text-[#2A2A2A]">
+                            Registered Teams ({registeredTeams.length})
+                            <span className="text-sm font-normal ml-2 text-gray-600">
+                                (ACCEPTED: {acceptedTeamsCount}/3)
+                            </span>
+                        </h4>
                         <div className="space-y-3">
                             {registeredTeams.map((team, teamIndex) => (
-                                <div key={team.id} className="bg-[#F8DFBE] p-4 rounded-lg border border-[#E0E0E0]">
+                                <div 
+                                    key={team.id} 
+                                    className={`p-4 rounded-lg border ${
+                                        team.status === 'ACCEPTED' 
+                                            ? 'bg-green-50 border-green-200' 
+                                            : 'bg-yellow-50 border-yellow-200'
+                                    }`}
+                                >
                                     <div className="flex justify-between items-center mb-2">
-                                        <h5 className="font-semibold text-[#2A2A2A]">Team {teamIndex + 1}</h5>
-                                        <button
-                                            className="px-3 py-1 bg-[#D35D38] text-white rounded text-sm hover:opacity-90"
-                                            onClick={() => handleEditTeam(team)}
-                                        >
-                                            Edit
-                                        </button>
+                                        <div className="flex items-center gap-2">
+                                            <h5 className="font-semibold text-[#2A2A2A]">Team {teamIndex + 1}</h5>
+                                            <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+                                                team.status === 'ACCEPTED' 
+                                                    ? 'bg-green-100 text-green-800' 
+                                                    : 'bg-yellow-100 text-yellow-800'
+                                            }`}>
+                                                {team.status}
+                                            </span>
+                                        </div>
+                                        <div className="flex gap-2">
+                                            {/* Accept button - only show for PENDING teams and if less than 3 ACCEPTED */}
+                                            {team.status === 'PENDING' && canAcceptMore && (
+                                                <button
+                                                    className="px-3 py-1 bg-green-600 text-white rounded text-sm hover:bg-green-700 disabled:opacity-50"
+                                                    onClick={() => handleAcceptTeam(team.id)}
+                                                    disabled={loading}
+                                                >
+                                                    Accept
+                                                </button>
+                                            )}
+                                            <button
+                                                className="px-3 py-1 bg-[#D35D38] text-white rounded text-sm hover:opacity-90"
+                                                onClick={() => handleEditTeam(team)}
+                                            >
+                                                Edit
+                                            </button>
+                                            <button
+                                                className="px-3 py-1 bg-red-600 text-white rounded text-sm hover:bg-red-700 disabled:opacity-50"
+                                                onClick={() => handleDeleteTeam(team.id)}
+                                                disabled={loading}
+                                            >
+                                                Delete
+                                            </button>
+                                        </div>
                                     </div>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                                        {team.members.map((member, memberIndex) => (
+                                        {team.members
+                                            .sort((a, b) => {
+                                                // Sort members: MALE first, then FEMALE
+                                                if (a.gender === 'MALE' && b.gender === 'FEMALE') return -1;
+                                                if (a.gender === 'FEMALE' && b.gender === 'MALE') return 1;
+                                                return 0;
+                                            })
+                                            .map((member, memberIndex) => (
                                             <div key={member.id} className="text-sm">
                                                 <span className="font-medium text-[#D35D38]">
-                                                    {memberIndex === 0 ? 'MALE' : 'FEMALE'}:
+                                                    {member.gender}:
                                                 </span>
                                                 <span className="ml-2 text-[#2A2A2A]">
                                                     {member.first_name} {member.last_name || ''} ({member.aadhar_number})
@@ -550,9 +795,9 @@ const TeamEvents = () => {
                 )}
 
                 {/* Team Registration Form */}
-                <div className="border-t pt-4">
+                <div className="">
                     <h4 className="text-lg font-semibold mb-3 text-[#2A2A2A]">
-                        {isMixedGender && registeredTeams.length > 0 ? 'Add New Team' : 'Team Registration'}
+                        {isMixedGender && registeredTeams.length > 0 ? 'Add New Team' : ''}
                     </h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {players.map((player, i) => (
@@ -607,17 +852,17 @@ const TeamEvents = () => {
                             <input
                                 type="text"
                                 placeholder="Name"
-                                    className={`w-1/2 p-2 border rounded ${!editMode && registeredTeams.length > 0 ? 'bg-gray-100' : ''}`}
+                                    className={`w-1/2 p-2 border rounded ${!editMode && registeredTeams.length > 0 ? 'bg-gray-100' : ''} ${player.profileId ? 'bg-gray-50' : ''}`}
                                 value={player.name}
                                 onChange={(e) => handlePlayerChange(i, 'name', e.target.value)}
-                                    readOnly={(!editMode && registeredTeams.length > 0 && !isMixedGender) || loadingPlayers[i]}
+                                    readOnly={(!editMode && registeredTeams.length > 0 && !isMixedGender) || loadingPlayers[i] || player.profileId}
                             />
                         </div>
                     ))}
                 </div>
                     <div className="flex gap-2 mt-4">
                         {editMode ? (
-                            // Edit mode - show Save and Cancel buttons
+                            // Edit mode - show Save, Cancel, and Delete buttons
                             <>
                                 <button
                                     className={`px-4 py-2 ${buttonColor} text-white rounded hover:opacity-90 disabled:opacity-50`}
@@ -633,6 +878,15 @@ const TeamEvents = () => {
                                 >
                                     Cancel
                                 </button>
+                                {editingTeamId && (
+                                    <button
+                                        className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50"
+                                        onClick={() => handleDeleteTeam(editingTeamId)}
+                                        disabled={loading}
+                                    >
+                                        Delete Team
+                                    </button>
+                                )}
                             </>
                         ) : (
                             // New team registration
@@ -685,8 +939,132 @@ const TeamEvents = () => {
         );
     }
 
+    // Modal Component
+    const Modal = () => {
+        if (!showModal) return null;
+
+        const getModalIcon = () => {
+            switch (modalType) {
+                case 'success':
+                    return (
+                        <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-green-100">
+                            <svg className="h-6 w-6 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                            </svg>
+                        </div>
+                    );
+                case 'error':
+                    return (
+                        <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100">
+                            <svg className="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </div>
+                    );
+                case 'info':
+                    return (
+                        <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-blue-100">
+                            <svg className="h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                        </div>
+                    );
+                case 'confirm':
+                    return (
+                        <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100">
+                            <svg className="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                            </svg>
+                        </div>
+                    );
+                default:
+                    return null;
+            }
+        };
+
+        const getModalButtonColor = () => {
+            switch (modalType) {
+                case 'success':
+                    return 'bg-green-600 hover:bg-green-700';
+                case 'error':
+                case 'confirm':
+                    return 'bg-red-600 hover:bg-red-700';
+                case 'info':
+                    return 'bg-blue-600 hover:bg-blue-700';
+                default:
+                    return 'bg-[#D35D38] hover:bg-[#B84A2E]';
+            }
+        };
+
+        return (
+            <div className="fixed inset-0 flex items-center justify-center backdrop-blur-sm bg-white/10 z-50">
+                <div className="bg-white p-6 rounded shadow-lg min-w-[300px] max-w-md">
+                    <div className="flex items-center mb-4">
+                        {getModalIcon()}
+                        <h3 className={`text-lg font-semibold ml-3 ${
+                            modalType === 'success' ? 'text-green-900' : 
+                            modalType === 'error' || modalType === 'confirm' ? 'text-red-900' : 
+                            'text-blue-900'
+                        }`}>
+                            {modalTitle}
+                        </h3>
+                    </div>
+                    
+                    <p className={`text-sm mb-4 ${
+                        modalType === 'success' ? 'text-green-700' : 
+                        modalType === 'error' ? 'text-red-700' : 
+                        modalType === 'confirm' ? 'text-gray-700' : 
+                        'text-blue-700'
+                    }`}>
+                        {modalMessage}
+                    </p>
+                    
+                    {/* Close button for error and info modals */}
+                    {(modalType === 'info' || modalType === 'error') && (
+                        <div className="flex justify-end">
+                            <button
+                                onClick={closeModal}
+                                className={`${getModalButtonColor()} text-white px-4 py-2 rounded-lg hover:opacity-90 transition`}
+                            >
+                                Close
+                            </button>
+                        </div>
+                    )}
+                    
+                    {/* Cancel / Delete buttons for confirm modals */}
+                    {modalType === 'confirm' && (
+                        <div className="flex justify-end gap-3">
+                            <button
+                                onClick={closeModal}
+                                className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100 transition"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={confirmDeleteTeam}
+                                className={`${getModalButtonColor()} text-white px-4 py-2 rounded-lg hover:opacity-90 transition`}
+                            >
+                                Delete
+                            </button>
+                        </div>
+                    )}
+
+                    {/* Show auto-close message for success modals */}
+                    {modalType === 'success' && (
+                        <div className="text-center text-xs text-gray-500 mt-2">
+                            This message will close automatically...
+                        </div>
+                    )}
+                </div>
+            </div>
+        );
+    };
+
     return (
         <section className="min-h-screen bg-[#F0F0F0]">
+            {/* Modal */}
+            <Modal />
+            
             <div className="px-4 py-6 max-w-6xl mx-auto  m-4">
                 <h2 className="text-2xl font-bold mb-6 text-[#2A2A2A]">Group Events Registration</h2>
                 <p className='font-extrabold text-[#D35D38] pb-4'>**Participants in team events must register before the temple admin adds their names.**</p>
@@ -714,8 +1092,8 @@ const TeamEvents = () => {
                             <CollapsibleList title="Volleyball (9 Players)">
                                 <TeamForm eventName="Volleyball" playerCount={9} gender="MALE" buttonColor="bg-[#D35D38]" />
                         </CollapsibleList>
-                            <CollapsibleList title="Tug of War (9 Players)">
-                                <TeamForm eventName="Tug of War" playerCount={9} gender="MALE" buttonColor="bg-[#D35D38]" />
+                            <CollapsibleList title="Tug of War (10 Players)">
+                                <TeamForm eventName="Tug of War" playerCount={10} gender="MALE" buttonColor="bg-[#D35D38]" />
                         </CollapsibleList>
                             <CollapsibleList title="Relay - 100 X 4 (4 Players)">
                                 <TeamForm eventName="Relay - 100 X 4" playerCount={4} gender="MALE" buttonColor="bg-[#D35D38]" />
@@ -730,8 +1108,8 @@ const TeamEvents = () => {
                         <CollapsibleList title="Throwball (10 Players)">
                                 <TeamForm eventName="Throwball" playerCount={10} gender="FEMALE" buttonColor="bg-[#D35D38]" />
                             </CollapsibleList>
-                            <CollapsibleList title="Tug of War (9 Players)">
-                                <TeamForm eventName="Tug of War" playerCount={9} gender="FEMALE" buttonColor="bg-[#D35D38]" />
+                            <CollapsibleList title="Tug of War (10 Players)">
+                                <TeamForm eventName="Tug of War" playerCount={10} gender="FEMALE" buttonColor="bg-[#D35D38]" />
                         </CollapsibleList>
                             <CollapsibleList title="Relay - 100 X 4 (4 Players)">
                                 <TeamForm eventName="Relay - 100 X 4" playerCount={4} gender="FEMALE" buttonColor="bg-[#D35D38]" />
@@ -748,6 +1126,9 @@ const TeamEvents = () => {
                             </p>
                             <p className="text-sm text-blue-700 mt-1">
                                 <span className="font-semibold">Order:</span> First participant must be MALE, second participant must be FEMALE.
+                            </p>
+                            <p className="text-sm text-blue-700 mt-1">
+                                <span className="font-semibold">Team Limit:</span> Maximum 3 teams can have ACCEPTED status. Additional registrations will be in PENDING status.
                             </p>
                         </div>
                         <div className="space-y-6">

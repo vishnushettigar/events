@@ -1,8 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import CollapsibleList from '../components/CollapsibleList';
+import TempleManagement from '../components/TempleManagement.jsx';
+import Schedule from '../components/Schedule.jsx';
+import Results from '../components/Results.jsx';
+import Champions from '../components/Champions.jsx';
 import { authAPI, userAPI, eventAPI, participantAPI, teamAPI, templeAPI, reportAPI, viewerAPI } from '../utils/api.js';
-// Icons temporarily disabled due to import issues
-// import { FaTachometerAlt, FaUsers, FaCalendarAlt, FaTrophy, FaBuilding, FaCog, FaSignOutAlt, FaBars, FaTimes } from 'react-icons/fa';
+import authManager from '../utils/authManager';
+import { FaTachometerAlt, FaUsers, FaCalendarAlt, FaTrophy, FaBuilding, FaBars, FaTimes, FaUser, FaRunning, FaAward, FaMars, FaVenus, FaCheckCircle, FaFileAlt } from 'react-icons/fa';
 
 const Viewer = () => {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -41,23 +45,30 @@ const Viewer = () => {
     };
 
     verifyAccessAndLoadData();
+
+    // Listen for global logout events
+    const handleAuthLogout = () => {
+      console.log('Viewer: Received authLogout event - redirecting to login');
+      window.location.href = '/login';
+    };
+
+    window.addEventListener('authLogout', handleAuthLogout);
+    return () => window.removeEventListener('authLogout', handleAuthLogout);
   }, []);
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    window.location.href = '/login';
+    console.log('Viewer: Handling logout');
+    authManager.logout(true); // Redirect to login for viewer panel
   };
 
   const menuItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: '📊', color: 'text-blue-600' },
-    { id: 'events', label: 'Events', icon: '📅', color: 'text-green-600' },
-    { id: 'participants', label: 'Participants', icon: '👤', color: 'text-indigo-600' },
-    { id: 'teams', label: 'Teams', icon: '🏃', color: 'text-teal-600' },
-    { id: 'temples', label: 'Temple Management', icon: '🏛️', color: 'text-orange-600' },
-    { id: 'results', label: 'Results', icon: '🏆', color: 'text-yellow-600' },
-    { id: 'champions', label: 'Champions', icon: '👑', color: 'text-pink-600' },
-    // { id: 'reports', label: 'Reports', icon: '📋', color: 'text-cyan-600' },
-    { id: 'settings', label: 'System Settings', icon: '⚙️', color: 'text-gray-600' },
+    { id: 'dashboard', label: 'Dashboard', icon: FaTachometerAlt, color: 'text-blue-600' },
+    { id: 'events', label: 'Events', icon: FaCalendarAlt, color: 'text-green-600' },
+    { id: 'participants', label: 'Participants', icon: FaUser, color: 'text-indigo-600' },
+    { id: 'teams', label: 'Teams', icon: FaRunning, color: 'text-teal-600' },
+    { id: 'temples', label: 'Temples ', icon: FaBuilding, color: 'text-orange-600' },
+    { id: 'results', label: 'Results', icon: FaTrophy, color: 'text-yellow-600' },
+    { id: 'champions', label: 'Champions', icon: FaAward, color: 'text-pink-600' },
   ];
 
   const renderContent = () => {
@@ -65,21 +76,21 @@ const Viewer = () => {
       case 'dashboard':
         return <Dashboard stats={dashboardStats} isLoading={isLoading} />;
       case 'events':
-        return <EventManagement />;
+        return <Schedule apiSource="viewer" />;
       case 'participants':
         return <ParticipantsManagement />;
       case 'teams':
         return <TeamsManagement />;
       case 'temples':
-        return <TempleManagement />;
+        return <TempleManagement apiSource="viewer" />;
       case 'results':
-        return <ResultsManagement />;
+        return <Results apiSource="viewer" />;
       case 'champions':
-        return <ChampionsManagement />;
+        return <Champions apiSource="viewer" />;
       case 'reports':
         return <ReportsManagement />;
-      case 'settings':
-        return <SystemSettings />;
+      // case 'settings':
+      //   return <SystemSettings />;
       default:
         return <Dashboard />;
     }
@@ -98,60 +109,122 @@ const Viewer = () => {
 
   return (
     <div className="flex h-screen bg-gray-100">
+      {/* Mobile sidebar overlay */}
+      {sidebarOpen && (
+        <div 
+          className="fixed inset-0 z-20 bg-black bg-opacity-50 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
       {/* Sidebar */}
-      <div className={`bg-white shadow-lg transition-all duration-300 ${sidebarOpen ? 'w-64' : 'w-16'}`}>
-        <div className="flex items-center justify-between p-4 border-b">
-          <h2 className={`font-bold text-[#2A2A2A] ${sidebarOpen ? 'block' : 'hidden'}`}>
-            Viewer Panel
-          </h2>
+      <div className={`fixed inset-y-0 left-0 z-30 w-64 bg-white shadow-lg transform transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static lg:inset-0 ${
+        sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+      }`}>
+        <div className="flex flex-col h-full">
+          {/* Header */}
+          <div className="flex items-center justify-between p-6 border-b border-gray-200">
+            <div className="flex items-center space-x-3">
+              <div className="w-8 h-8 bg-[#D35D38] rounded-lg flex items-center justify-center">
+                <span className="text-white font-bold text-sm">V</span>
+              </div>
+              <div>
+                <h1 className="text-lg font-bold text-[#2A2A2A]">Viewer Panel</h1>
+                <p className="text-xs text-[#5A5A5A]">Sports Management</p>
+              </div>
+            </div>
             <button
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="p-1 rounded-lg hover:bg-gray-100 transition-colors"
+              onClick={() => setSidebarOpen(false)}
+              className="lg:hidden p-1 rounded-md text-gray-400 hover:text-gray-600"
             >
-            {sidebarOpen ? '❮' : '❯'}
+              <FaTimes className="text-xl" />
             </button>
           </div>
 
-        <nav className="mt-4">
-            {menuItems.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-              className={`w-full flex items-center px-4 py-3 text-left hover:bg-gray-50 transition-colors ${
-                activeTab === item.id ? 'bg-[#D35D38] text-white' : 'text-[#5A5A5A]'
-              }`}
-            >
-              <span className={`text-lg ${activeTab === item.id ? 'text-white' : item.color}`}>
-                {item.icon}
-              </span>
-              {sidebarOpen && (
-                <span className="ml-3 font-medium">{item.label}</span>
-              )}
-              </button>
-            ))}
+          {/* User Info */}
+          {/* <div className="p-4 border-b border-gray-200">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 bg-[#D35D38] rounded-full flex items-center justify-center">
+                <span className="text-white font-bold text-sm">
+                  {user?.name ? user.name.charAt(0).toUpperCase() : 'V'}
+                </span>
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-[#2A2A2A] truncate">
+                  {user?.name || 'Viewer User'}
+                </p>
+                <p className="text-xs text-[#5A5A5A] truncate">
+                  Viewer
+                </p>
+              </div>
+            </div>
+          </div> */}
+
+          {/* Navigation Menu */}
+          <nav className="flex-1 px-4 py-6 space-y-2 overflow-y-auto">
+            {menuItems.map((item) => {
+              const IconComponent = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg text-left transition-colors duration-200 ${
+                    activeTab === item.id
+                      ? 'bg-[#F8DFBE] text-[#D35D38] border-r-2 border-[#D35D38]'
+                      : 'text-[#5A5A5A] hover:bg-gray-100 hover:text-[#2A2A2A]'
+                  }`}
+                >
+                  <IconComponent className={`text-xl ${activeTab === item.id ? item.color : ''}`} />
+                  <span className="font-medium">{item.label}</span>
+                </button>
+              );
+            })}
           </nav>
 
-        {/* User info and logout */}
-        {/* <div className="absolute bottom-0 left-0 right-0 p-4 border-t bg-white">
-          {user && sidebarOpen && (
-            <div className="mb-3">
-              <p className="text-sm font-medium text-[#2A2A2A]">Viewer</p>
-              <p className="text-xs text-[#5A5A5A]">ID: {user.id}</p>
-            </div>
-          )}
+          {/* Logout */}
+          {/* <div className="p-4 border-t border-gray-200">
             <button
               onClick={handleLogout}
-            className="w-full flex items-center justify-center px-4 py-2 bg-[#D35D38] text-white rounded-lg hover:bg-[#B84A2E] transition-colors"
+              className="w-full flex items-center space-x-3 px-4 py-3 rounded-lg text-left text-red-600 hover:bg-red-50 transition-colors duration-200"
             >
-            <span className="mr-2">🚪</span>
-            {sidebarOpen && 'Logout'}
+              <span className="text-xl">🚪</span>
+              <span className="font-medium">Logout</span>
             </button>
-        </div> */}
+          </div> */}
+        </div>
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 overflow-hidden">
-        <div className="h-full overflow-y-auto p-6">
+      <div className="flex-1 flex flex-col overflow-hidden">
+        {/* Top Bar */}
+        <div className="bg-white shadow-sm border-b border-gray-200 px-6 py-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-4">
+              <button
+                onClick={() => setSidebarOpen(true)}
+                className="lg:hidden p-2 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+              >
+                <FaBars className="text-xl" />
+              </button>
+              <h2 className="text-xl font-semibold text-[#2A2A2A]">
+                {menuItems.find(item => item.id === activeTab)?.label || 'Dashboard'}
+              </h2>
+            </div>
+            <div className="flex items-center space-x-4">
+              <div className="text-sm text-[#5A5A5A]">
+                {new Date().toLocaleDateString('en-US', { 
+                  weekday: 'long', 
+                  year: 'numeric', 
+                  month: 'long', 
+                  day: 'numeric' 
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Page Content */}
+        <div className="flex-1 overflow-y-auto p-6">
           {renderContent()}
         </div>
       </div>
@@ -172,7 +245,7 @@ const Dashboard = ({ stats, isLoading }) => (
             </p>
           </div>
           <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-            <span className="text-blue-600 text-xl">📅</span>
+            <FaCalendarAlt className="text-blue-600 text-xl" />
           </div>
         </div>
       </div>
@@ -186,7 +259,7 @@ const Dashboard = ({ stats, isLoading }) => (
             </p>
           </div>
           <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-            <span className="text-green-600 text-xl">👥</span>
+            <FaUsers className="text-green-600 text-xl" />
           </div>
         </div>
       </div>
@@ -200,7 +273,7 @@ const Dashboard = ({ stats, isLoading }) => (
             </p>
           </div>
           <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center">
-            <span className="text-orange-600 text-xl">🏛️</span>
+            <FaBuilding className="text-orange-600 text-xl" />
           </div>
         </div>
       </div>
@@ -214,7 +287,7 @@ const Dashboard = ({ stats, isLoading }) => (
             </p>
           </div>
           <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-            <span className="text-purple-600 text-xl">🏆</span>
+            <FaTrophy className="text-purple-600 text-xl" />
           </div>
         </div>
       </div>
@@ -245,185 +318,7 @@ const Dashboard = ({ stats, isLoading }) => (
 
 
 
-// Event Management Component (same as AdminPanel)
-const EventManagement = () => {
-  const [events, setEvents] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    fetchEvents();
-  }, []);
-
-  const fetchEvents = async () => {
-    setLoading(true);
-    setError(null);
-    
-    try {
-      const data = await viewerAPI.getEvents();
-      setEvents(data.events);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Separate individual and team events
-  const individualEvents = events.filter(event => event.event_type.type === 'INDIVIDUAL');
-  const teamEvents = events.filter(event => event.event_type.type === 'TEAM');
-
-  // Group individual events by age category and gender
-  const groupedIndividualEvents = individualEvents.reduce((acc, event) => {
-    const ageKey = `${event.age_category.name} (${event.age_category.from_age}-${event.age_category.to_age} years)`;
-    const genderKey = event.gender;
-    
-    if (!acc[ageKey]) {
-      acc[ageKey] = {};
-    }
-    if (!acc[ageKey][genderKey]) {
-      acc[ageKey][genderKey] = [];
-    }
-    
-    acc[ageKey][genderKey].push(event);
-    return acc;
-  }, {});
-
-  // Group team events by age category and gender
-  const groupedTeamEvents = teamEvents.reduce((acc, event) => {
-    const ageKey = `${event.age_category.name} (${event.age_category.from_age}-${event.age_category.to_age} years)`;
-    const genderKey = event.gender;
-    
-    if (!acc[ageKey]) {
-      acc[ageKey] = {};
-    }
-    if (!acc[ageKey][genderKey]) {
-      acc[ageKey][genderKey] = [];
-    }
-    
-    acc[ageKey][genderKey].push(event);
-    return acc;
-  }, {});
-
-  const getGenderDisplayName = (gender) => {
-    switch (gender) {
-      case 'MALE': return 'Male';
-      case 'FEMALE': return 'Female';
-      case 'ALL': return 'Mixed';
-      default: return gender;
-    }
-  };
-
-  const renderEventSection = (groupedEvents, sectionTitle, sectionColor) => {
-    if (Object.keys(groupedEvents).length === 0) return null;
-
-    return (
-      <div className="space-y-8">
-        <h3 className={`text-2xl font-bold ${sectionColor} border-b-2 ${sectionColor.replace('text-', 'border-')} pb-2`}>
-          {sectionTitle}
-        </h3>
-        
-        {Object.entries(groupedEvents).map(([ageCategory, genderGroups]) => (
-          <div key={ageCategory} className="bg-white rounded-lg shadow-sm p-6">
-            <h4 className="text-xl font-semibold text-[#D35D38] border-b-2 border-[#D35D38] pb-2 mb-6">
-              {ageCategory}
-            </h4>
-            
-            <div className="space-y-6">
-              {Object.entries(genderGroups).map(([gender, genderEvents]) => (
-                <div key={gender} className="space-y-4">
-                  <h5 className="text-lg font-medium text-[#2A2A2A] flex items-center">
-                    <span className="w-3 h-3 bg-[#D35D38] rounded-full mr-3"></span>
-                    {getGenderDisplayName(gender)}
-                  </h5>
-                  
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {genderEvents.map((event) => (
-                      <div key={event.id} className="bg-gray-50 rounded-lg p-4 border border-gray-200">
-                        <div className="flex items-start justify-between mb-3">
-                          <h6 className="font-semibold text-[#2A2A2A] text-sm">
-                            {event.name}
-                          </h6>
-                          <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-                            event.is_closed 
-                              ? 'bg-red-100 text-red-800' 
-                              : 'bg-green-100 text-green-800'
-                          }`}>
-                            {event.is_closed ? 'Closed' : 'Open'}
-                          </span>
-                        </div>
-                        
-                        <div className="space-y-2 text-xs text-[#5A5A5A]">
-                          <div className="flex justify-between">
-                            <span>Participants:</span>
-                            <span className="font-medium">{event.registrations_count}</span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span>Max:</span>
-                            <span className="font-medium">{event.event_type.participant_count}</span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  };
-
-  return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold text-[#2A2A2A]">Event Management</h3>
-        <button
-          onClick={fetchEvents}
-          className="bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600 transition-colors"
-        >
-          Refresh
-        </button>
-      </div>
-
-      {/* Loading State */}
-      {loading && (
-        <div className="flex justify-center items-center py-8">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#D35D38]"></div>
-        </div>
-      )}
-
-      {/* Error State */}
-      {error && (
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
-          <strong className="font-bold">Error!</strong>
-          <span className="block sm:inline"> {error}</span>
-          <button
-            onClick={fetchEvents}
-            className="mt-2 bg-[#D35D38] text-white px-4 py-2 rounded-lg hover:bg-[#B84A2E] transition-colors"
-          >
-            Retry
-          </button>
-        </div>
-      )}
-
-      {/* Individual Events Section */}
-      {renderEventSection(groupedIndividualEvents, 'Individual Events', 'text-blue-600')}
-
-      {/* Team Events Section */}
-      {renderEventSection(groupedTeamEvents, 'Team Events', 'text-green-600')}
-
-      {/* No Events Found */}
-      {!loading && !error && Object.keys(groupedIndividualEvents).length === 0 && Object.keys(groupedTeamEvents).length === 0 && (
-        <div className="text-center py-8">
-          <p className="text-[#5A5A5A]">No events found</p>
-        </div>
-      )}
-    </div>
-  );
-};
+// Event Management - now using reusable Schedule component
 
 // Participants Management Component
 const ParticipantsManagement = () => {
@@ -445,7 +340,7 @@ const ParticipantsManagement = () => {
       try {
         setLoading(true);
         // Fetch participant data
-        const data = await viewerAPI.getParticipantData({
+        const data = await eventAPI.getParticipantData({
           ageCategory: selectedAge,
           gender: selectedGender
         });
@@ -470,10 +365,14 @@ const ParticipantsManagement = () => {
   useEffect(() => {
     const fetchTemples = async () => {
       try {
+        console.log('Fetching temples...');
         const data = await viewerAPI.getTemples();
-        setTemples(data.temples || []);
+        console.log('Temple data received:', data); // Debug log
+        setTemples(data || []);
       } catch (error) {
         console.error('Error fetching temples:', error);
+        console.error('Error details:', error.response?.data);
+        setTemples([]);
       }
     };
 
@@ -504,7 +403,6 @@ const ParticipantsManagement = () => {
 
       const data = await viewerAPI.getParticipants({
         event_ids: eventIds.join(','),
-        ...(selectedStatus !== 'ALL' && { status: selectedStatus }),
         ...(selectedTemple !== 'ALL' && { temple_id: selectedTemple })
       });
       setAllParticipants(data);
@@ -516,7 +414,7 @@ const ParticipantsManagement = () => {
 
   useEffect(() => {
     fetchParticipants();
-  }, [events, selectedStatus, selectedTemple]);
+  }, [events, selectedTemple]);
 
   // Get participants for a specific event
   const getParticipantsForEvent = (eventId) => {
@@ -532,7 +430,7 @@ const ParticipantsManagement = () => {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold text-[#2A2A2A]">Participants Management</h3>
+        
         <div className="text-sm text-[#5A5A5A]">
           Total Participants: {allParticipants.length}
         </div>
@@ -540,7 +438,8 @@ const ParticipantsManagement = () => {
 
       {/* Filters */}
       <div className="bg-white rounded-lg shadow-sm p-6">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Age Category Filter */}
           <div className="flex flex-col">
             <label className="mb-2 text-[#2A2A2A] font-medium">Age Category</label>
@@ -552,7 +451,7 @@ const ParticipantsManagement = () => {
               {ageGroups && ageGroups.length > 0 ? (
                 ageGroups.map((group) => (
                   <option key={group.id} value={group.value}>
-                    {group.value}
+                    {group.name}
                   </option>
                 ))
               ) : (
@@ -605,11 +504,16 @@ const ParticipantsManagement = () => {
               onChange={(e) => setSelectedTemple(e.target.value)}
             >
               <option value="ALL">All Temples</option>
-              {temples.map((temple) => (
-                <option key={temple.id} value={temple.id}>
-                  {temple.name}
-                </option>
-              ))}
+              {console.log('Temples array in render:', temples)}
+              {temples && temples.length > 0 ? (
+                temples.map((temple) => (
+                  <option key={temple.id} value={temple.id}>
+                    {temple.name}
+                  </option>
+                ))
+              ) : (
+                <option value="" disabled>Loading temples...</option>
+              )}
             </select>
           </div>
 
@@ -659,6 +563,7 @@ const ParticipantsManagement = () => {
                       participants={getParticipantsForEvent(event.id)}
                       onParticipantsUpdate={handleParticipantsUpdate}
                       isAdmin={false}
+                      isViewer={true}
                     />
                   ))}
                 </div>
@@ -681,6 +586,12 @@ const TeamsManagement = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [userDetails, setUserDetails] = useState({});
+  const [showTeamModal, setShowTeamModal] = useState(false);
+  const [selectedTemple, setSelectedTemple] = useState(null);
+  const [teamMembers, setTeamMembers] = useState([]);
+  
+  // Batch data for mixed team members (keyed by team registration ID)
+  const [mixedTeamBatchData, setMixedTeamBatchData] = useState({});
 
   useEffect(() => {
     fetchTeamsData();
@@ -743,6 +654,9 @@ const TeamsManagement = () => {
       }
       
       setTeams(data.teams);
+      
+      // Batch fetch mixed team member data
+      await fetchMixedTeamBatchData(data.teams);
     } catch (err) {
       console.error('Error fetching teams data:', err);
       setError(err.message);
@@ -750,15 +664,43 @@ const TeamsManagement = () => {
       setLoading(false);
     }
   };
+  
+  // Fetch batch data for all mixed team events
+  const fetchMixedTeamBatchData = async (teamsData) => {
+    try {
+      // Find mixed events and collect all team registration IDs
+      const mixedTeamIds = teamsData
+        .filter(team => team.event?.gender === 'MIXED')
+        .map(team => team.id)
+        .filter(id => id);
+      
+      if (mixedTeamIds.length === 0) {
+        return;
+      }
+      
+      console.log('Batch fetching data for', mixedTeamIds.length, 'mixed team registrations');
+      
+      // Fetch all data in a single batch call
+      const batchData = await eventAPI.getBatchTeamData(mixedTeamIds);
+      setMixedTeamBatchData(batchData);
+      
+      console.log('Batch fetch complete for mixed teams');
+    } catch (error) {
+      console.error('Error fetching mixed team batch data:', error);
+      // Don't fail silently - set empty object so rows show as loaded but empty
+      setMixedTeamBatchData({});
+    }
+  };
 
   // Group teams by event
   const groupTeamsByEvent = () => {
     const grouped = {};
     teams.forEach(team => {
-      const eventKey = `${team.event?.event_type?.name || 'Unknown Event'}`;
+      // Create a unique key that includes gender to separate male/female events
+      const eventKey = `${team.event?.event_type?.name || 'Unknown Event'}_${team.event?.gender || 'UNKNOWN'}_${team.event?.age_category?.id || 'unknown'}`;
       if (!grouped[eventKey]) {
         grouped[eventKey] = {
-          eventName: eventKey,
+          eventName: team.event?.event_type?.name || 'Unknown Event',
           eventType: team.event?.event_type,
           ageCategory: team.event?.age_category,
           gender: team.event?.gender,
@@ -796,9 +738,9 @@ const TeamsManagement = () => {
       });
     });
     
-    // Sort events by gender order: MALE first, then FEMALE, then ALL
+    // Sort events by gender order: MALE first, then FEMALE, then MIXED
     const sortedEvents = Object.values(grouped).sort((a, b) => {
-      const genderOrder = { 'MALE': 1, 'FEMALE': 2, 'ALL': 3 };
+      const genderOrder = { 'MALE': 1, 'FEMALE': 2, 'MIXED': 3 };
       const aOrder = genderOrder[a.gender] || 4;
       const bOrder = genderOrder[b.gender] || 4;
       
@@ -822,6 +764,31 @@ const TeamsManagement = () => {
 
   const groupedEvents = groupTeamsByEvent();
 
+  // Handle View Teams modal
+  const handleViewTeams = async (temple) => {
+    setSelectedTemple(temple);
+    setShowTeamModal(true);
+    
+    // Fetch team member details for all teams in this temple
+    const allTeamMembers = [];
+    for (const team of temple.teams) {
+      const members = await getTeamMemberDetails(team);
+      allTeamMembers.push(...members.map(member => ({
+        ...member,
+        team_id: team.id,
+        team_status: team.status,
+        team_points: team.event_result?.points || 0
+      })));
+    }
+    setTeamMembers(allTeamMembers);
+  };
+
+  const handleCloseTeamModal = () => {
+    setShowTeamModal(false);
+    setSelectedTemple(null);
+    setTeamMembers([]);
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -832,7 +799,7 @@ const TeamsManagement = () => {
         </div>
         <button
           onClick={fetchTeamsData}
-          className="bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600 transition-colors"
+          className="bg-[#D35D38] text-white px-4 py-2 rounded-lg hover:bg-[#B84A2E] transition-colors"
         >
           Refresh
         </button>
@@ -853,7 +820,7 @@ const TeamsManagement = () => {
           <span className="block sm:inline"> {error}</span>
           <button
             onClick={fetchTeamsData}
-            className="mt-2 bg-red-600 text-white px-3 py-1 rounded text-sm hover:bg-red-700"
+            className="mt-2 bg-[#D35D38] text-white px-3 py-1 rounded text-sm hover:bg-[#B84A2E]"
           >
             Retry
           </button>
@@ -868,21 +835,21 @@ const TeamsManagement = () => {
               // Group events by gender category
               const maleEvents = groupedEvents.filter(event => event.gender === 'MALE');
               const femaleEvents = groupedEvents.filter(event => event.gender === 'FEMALE');
-              const allEvents = groupedEvents.filter(event => event.gender === 'ALL');
+              const mixedEvents = groupedEvents.filter(event => event.gender === 'MIXED');
               
               return (
                 <>
                   {/* Male Events */}
                   {maleEvents.length > 0 && (
                     <div className="space-y-6">
-                      <div className="bg-[#D35D38] px-6 py-3 rounded-lg">
+                      <div className="bg-gray-600 px-6 py-3 rounded-lg">
                         <h3 className="text-xl font-bold text-white flex items-center">
-                          <span className="mr-2">👨</span>
+                          <FaMars className="mr-2" />
                           Male Events ({maleEvents.length})
                         </h3>
                       </div>
                       {maleEvents.map((event, eventIndex) => (
-                        <ViewerEventTable key={`male-${eventIndex}`} event={event} />
+                        <ViewerEventTable key={`male-${eventIndex}`} event={event} onViewTeams={handleViewTeams} />
                       ))}
                     </div>
                   )}
@@ -890,29 +857,30 @@ const TeamsManagement = () => {
                   {/* Female Events */}
                   {femaleEvents.length > 0 && (
                     <div className="space-y-6">
-                      <div className="bg-[#D35D38] px-6 py-3 rounded-lg">
+                      {/* <div className="bg-[#e0e0e0] px-6 py-3 rounded-lg"> */}
+                      <div className="bg-gray-600 px-6 py-3 rounded-lg">
                         <h3 className="text-xl font-bold text-white flex items-center">
-                          <span className="mr-2">👩</span>
+                          <FaVenus className="mr-2" />
                           Female Events ({femaleEvents.length})
                         </h3>
                       </div>
                       {femaleEvents.map((event, eventIndex) => (
-                        <ViewerEventTable key={`female-${eventIndex}`} event={event} gender="female" />
+                        <ViewerEventTable key={`female-${eventIndex}`} event={event} gender="female" onViewTeams={handleViewTeams} />
                       ))}
                     </div>
                   )}
 
-                  {/* Mixed/All Gender Events */}
-                  {allEvents.length > 0 && (
+                  {/* Mixed Gender Events */}
+                  {mixedEvents.length > 0 && (
                     <div className="space-y-6">
-                      <div className="bg-[#D35D38] px-6 py-3 rounded-lg">
+                      <div className="bg-gray-600 px-6 py-3 rounded-lg">
                         <h3 className="text-xl font-bold text-white flex items-center">
-                          <span className="mr-2">👥</span>
-                          Mixed Gender Events ({allEvents.length})
+                          <FaUsers className="mr-2" />
+                          Mixed Gender Events ({mixedEvents.length})
                         </h3>
                       </div>
-                      {allEvents.map((event, eventIndex) => (
-                        <ViewerEventTableWithMembers key={`all-${eventIndex}`} event={event} getTeamMemberDetails={getTeamMemberDetails} />
+                      {mixedEvents.map((event, eventIndex) => (
+                        <ViewerEventTableWithMembers key={`all-${eventIndex}`} event={event} batchTeamData={mixedTeamBatchData} />
                       ))}
                     </div>
                   )}
@@ -936,8 +904,8 @@ const TeamsManagement = () => {
                 <p className="text-sm font-medium text-[#5A5A5A]">Total Events</p>
                 <p className="text-2xl font-bold text-[#2A2A2A]">{groupedEvents.length}</p>
               </div>
-              <div className="w-12 h-12 bg-teal-100 rounded-lg flex items-center justify-center">
-                <span className="text-teal-600 text-xl">🏃</span>
+              <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center">
+                <FaRunning className="text-orange-600 text-xl" />
               </div>
             </div>
           </div>
@@ -948,8 +916,8 @@ const TeamsManagement = () => {
                 <p className="text-sm font-medium text-[#5A5A5A]">Total Teams</p>
                 <p className="text-2xl font-bold text-[#2A2A2A]">{teams.length}</p>
               </div>
-              <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                <span className="text-green-600 text-xl">✅</span>
+              <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center">
+                <FaCheckCircle className="text-orange-600 text-xl" />
               </div>
             </div>
           </div>
@@ -962,8 +930,8 @@ const TeamsManagement = () => {
                   {teams.reduce((sum, team) => sum + (team.member_count || 0), 0)}
                 </p>
               </div>
-              <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                <span className="text-blue-600 text-xl">👥</span>
+              <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center">
+                <FaUsers className="text-orange-600 text-xl" />
               </div>
             </div>
           </div>
@@ -976,825 +944,102 @@ const TeamsManagement = () => {
                   {teams.reduce((sum, team) => sum + (team.event_result?.points || 0), 0)}
                 </p>
               </div>
-              <div className="w-12 h-12 bg-yellow-100 rounded-lg flex items-center justify-center">
-                <span className="text-yellow-600 text-xl">🏆</span>
+              <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center">
+                <FaTrophy className="text-orange-600 text-xl" />
               </div>
             </div>
           </div>
         </div>
       )}
-    </div>
-  );
-};
 
-// Temple Management Component
-const TempleManagement = () => {
-  const [temples, setTemples] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    fetchTempleData();
-  }, []);
-
-  const fetchTempleData = async () => {
-    setLoading(true);
-    setError(null);
-    
-    try {
-      const data = await viewerAPI.getTempleManagement();
-      if (!data.temples) {
-        throw new Error('Invalid response format: temples data not found');
-      }
-      
-      setTemples(data.temples);
-    } catch (err) {
-      console.error('Error fetching temple data:', err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-lg font-semibold text-[#2A2A2A]">Temple Management</h3>
-          <p className="text-[#5A5A5A]">View and manage all temples and their statistics</p>
-        </div>
-        <button
-          onClick={fetchTempleData}
-          className="bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600 transition-colors"
-        >
-          Refresh
-        </button>
-      </div>
-
-      {/* Loading State */}
-      {loading && (
-        <div className="flex justify-center items-center py-8">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#D35D38]"></div>
-          <span className="ml-3 text-[#2A2A2A]">Loading temple data...</span>
-        </div>
-      )}
-
-      {/* Error State */}
-      {error && (
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
-          <strong className="font-bold">Error!</strong>
-          <span className="block sm:inline"> {error}</span>
-          <button
-            onClick={fetchTempleData}
-            className="mt-2 bg-red-600 text-white px-3 py-1 rounded text-sm hover:bg-red-700"
-          >
-            Retry
-          </button>
-        </div>
-      )}
-
-      {/* Temple Management Table */}
-      {!loading && !error && (
-        <div className="overflow-x-auto rounded-2xl shadow-xl bg-white">
-          <table className="min-w-full divide-y divide-blue-200">
-            <thead className="bg-gradient-to-r from-blue-600 to-purple-600">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-bold text-white uppercase tracking-wider">SL.NO</th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-white uppercase tracking-wider">Temple Name</th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-white uppercase tracking-wider">Total Points</th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-white uppercase tracking-wider">Participants</th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-white uppercase tracking-wider">Contact Info</th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-white uppercase tracking-wider">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-blue-100">
-              {temples.length > 0 ? (
-                temples.map((temple, idx) => (
-                  <tr key={temple.id} className="hover:bg-blue-50 transition">
-                    <td className="px-6 py-4 font-semibold text-blue-900">{idx + 1}</td>
-                    <td className="px-6 py-4">
-                      <div>
-                        <div className="font-semibold text-purple-800">{temple.name}</div>
-                        {temple.address && (
-                          <div className="text-sm text-gray-500">{temple.address}</div>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-blue-700 font-bold text-lg">{temple.total_points}</td>
-                    <td className="px-6 py-4">
-                      <div className="text-center">
-                        <div className="font-bold text-lg text-[#2A2A2A]">{temple.total_participants}</div>
-                        <div className="text-xs text-gray-500">Total</div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="text-sm">
-                        {/* Temple Contact Info */}
-                        {temple.contact_name && (
-                          <div className="mb-2">
-                            <div className="text-xs text-gray-500 font-medium">Temple Contact:</div>
-                            <div className="text-[#2A2A2A] font-medium">{temple.contact_name}</div>
-                            {temple.contact_phone && (
-                              <div className="text-blue-600">{temple.contact_phone}</div>
-                            )}
-                          </div>
-                        )}
-                        
-                        {/* Temple Admin Contact Info */}
-                        {temple.temple_admin && (
-                          <div>
-                            <div className="text-xs text-gray-500 font-medium">Temple Admin:</div>
-                            <div className="text-[#2A2A2A] font-medium">{temple.temple_admin.name}</div>
-                            {temple.temple_admin.email && (
-                              <div className="text-blue-600 text-xs">{temple.temple_admin.email}</div>
-                            )}
-                            {temple.temple_admin.phone && (
-                              <div className="text-blue-600 text-xs">{temple.temple_admin.phone}</div>
-                            )}
-                          </div>
-                        )}
-                        
-                        {/* Show message if no contact info available */}
-                        {!temple.contact_name && !temple.temple_admin && (
-                          <div className="text-gray-400 text-xs">No contact info available</div>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex space-x-2">
-                        <button 
-                          onClick={() => {
-                            // TODO: Implement view temple points functionality
-                          }}
-                          className="inline-block px-3 py-1 bg-blue-600 text-white rounded-lg shadow hover:bg-blue-700 transition font-semibold text-xs"
-                        >
-                          View Points
-                        </button>
-                        <button 
-                          onClick={() => {
-                            // TODO: Implement view temple participants functionality
-                          }}
-                          className="inline-block px-3 py-1 bg-purple-600 text-white rounded-lg shadow hover:bg-purple-700 transition font-semibold text-xs"
-                        >
-                          View All Participants
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan="6" className="px-6 py-8 text-center text-gray-500">
-                    No temples found
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Summary Cards */}
-      {!loading && !error && temples.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mt-8">
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Temples</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">{temples.length}</p>
-              </div>
-              <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                <span className="text-blue-600 text-xl">🏛️</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Participants</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">
-                  {temples.reduce((sum, temple) => sum + temple.total_participants, 0)}
-                </p>
-              </div>
-              <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                <span className="text-green-600 text-xl">👥</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Points</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">
-                  {temples.reduce((sum, temple) => sum + temple.total_points, 0)}
-                </p>
-              </div>
-              <div className="w-12 h-12 bg-yellow-100 rounded-lg flex items-center justify-center">
-                <span className="text-yellow-600 text-xl">🏆</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Accepted</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">
-                  {temples.reduce((sum, temple) => sum + temple.accepted_participants, 0)}
-                </p>
-              </div>
-              <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                <span className="text-purple-600 text-xl">✅</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
-
-// Results Management Component
-const ResultsManagement = () => {
-  const [results, setResults] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    fetchResults();
-  }, []);
-
-  const fetchResults = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const data = await viewerAPI.getEventPerformance();
-      setResults(data);
-    } catch (err) {
-      console.error('Error fetching results:', err);
-      setError(err.message);
-      setResults([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Group results by event type
-  const individualEvents = results.filter(event => event.event_type?.type === 'INDIVIDUAL');
-  const teamEvents = results.filter(event => event.event_type?.type === 'TEAM');
-
-  // Group events by age category
-  const groupEventsByAgeCategory = (events) => {
-    const grouped = {};
-    events.forEach(event => {
-      const ageCategory = event.age_category?.name || 'Unknown';
-      if (!grouped[ageCategory]) {
-        grouped[ageCategory] = {
-          name: ageCategory,
-          fromAge: event.age_category?.from_age || 0,
-          events: []
-        };
-      }
-      grouped[ageCategory].events.push(event);
-    });
-
-    // Sort age categories by from_age
-    return Object.values(grouped).sort((a, b) => a.fromAge - b.fromAge);
-  };
-
-  const individualEventsByAge = groupEventsByAgeCategory(individualEvents);
-  const teamEventsByAge = groupEventsByAgeCategory(teamEvents);
-
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-lg font-semibold text-[#2A2A2A]">Results & Scoring</h3>
-          <p className="text-[#5A5A5A]">View results for individual and team events</p>
-        </div>
-        <button
-          onClick={fetchResults}
-          className="bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600 transition-colors"
-        >
-          Refresh
-        </button>
-      </div>
-
-      {/* Loading State */}
-      {loading && (
-        <div className="flex justify-center items-center py-8">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#D35D38]"></div>
-          <span className="ml-3 text-[#2A2A2A]">Loading results...</span>
-        </div>
-      )}
-
-      {/* Error State */}
-      {error && (
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
-          <strong className="font-bold">Error!</strong>
-          <span className="block sm:inline"> {error}</span>
-          <button
-            onClick={fetchResults}
-            className="mt-2 bg-red-600 text-white px-3 py-1 rounded text-sm hover:bg-red-700"
-          >
-            Retry
-          </button>
-        </div>
-      )}
-
-      {/* Results Display */}
-      {!loading && !error && (
-        <div className="space-y-8">
-          {/* Individual Events Results */}
-          <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
-            <div className="bg-gradient-to-r from-blue-600 to-purple-600 px-6 py-4">
-              <h4 className="text-xl font-bold text-white flex items-center">
-                <span className="mr-2">🏃</span>
-                Individual Events Results ({individualEvents.length})
-              </h4>
+      {/* Team Members Modal */}
+      {showTeamModal && selectedTemple && (
+        <div className="fixed inset-0 flex items-center justify-center backdrop-blur-sm bg-white/10 z-50">
+          <div className="bg-white p-6 rounded shadow-lg min-w-[400px] max-w-4xl max-h-[80vh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-xl font-semibold text-[#2A2A2A]">
+                Team Members - {selectedTemple.temple_name}
+              </h2>
+              <button
+                onClick={handleCloseTeamModal}
+                className="text-gray-500 hover:text-gray-700 text-2xl font-bold"
+              >
+                ×
+              </button>
             </div>
             
-            {individualEventsByAge.length > 0 ? (
-              <div className="space-y-8 p-6">
-                {individualEventsByAge.map((ageGroup) => (
-                  <div key={ageGroup.name} className="space-y-4">
-                    {/* Age Category Header */}
-                    <div className="bg-blue-50 border-l-4 border-blue-500 px-4 py-3">
-                      <h5 className="text-lg font-semibold text-blue-800">{ageGroup.name}</h5>
-                      <p className="text-sm text-blue-600">{ageGroup.events.length} event{ageGroup.events.length !== 1 ? 's' : ''}</p>
-                    </div>
+            <div className="mb-4 p-4 bg-gray-50 rounded-lg">
+              <div className="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                  <span className="font-medium text-[#5A5A5A]">Temple Code:</span>
+                  <span className="ml-2">{selectedTemple.temple_code}</span>
+                </div>
+                <div>
+                  <span className="font-medium text-[#5A5A5A]">Total Teams:</span>
+                  <span className="ml-2">{selectedTemple.teams.length}</span>
+                </div>
+                <div>
+                  <span className="font-medium text-[#5A5A5A]">Total Members:</span>
+                  <span className="ml-2">{selectedTemple.totalMembers}</span>
+                </div>
+                <div>
+                  <span className="font-medium text-[#5A5A5A]">Total Points:</span>
+                  <span className="ml-2">{selectedTemple.totalPoints}</span>
+                </div>
+              </div>
+            </div>
 
-                    {/* Events in this age category */}
-                    {ageGroup.events.map((event) => (
-                      <div key={event.id} className="border border-gray-200 rounded-lg p-4 ml-4">
-                        <div className="flex items-center justify-between mb-4">
-                          <div>
-                            <h6 className="text-md font-semibold text-[#2A2A2A]">{event.event_type?.name}</h6>
-                            <div className="flex items-center space-x-4 text-sm text-[#5A5A5A]">
-                              <span>{event.gender}</span>
-                              <span>•</span>
-                              <span>{event.registrations?.length || 0} Participants</span>
-                            </div>
-                          </div>
+            <div className="mb-4">
+              <h3 className="font-semibold text-[#2A2A2A] mb-3">Team Members ({teamMembers.length})</h3>
+              {teamMembers.length > 0 ? (
+                <div className="space-y-3">
+                  {teamMembers.map((member, index) => (
+                    <div key={member.id || index} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                      <div className="flex items-center space-x-3">
+                        <div className="w-8 h-8 bg-[#D35D38] text-white rounded-full flex items-center justify-center font-semibold text-sm">
+                          {index + 1}
                         </div>
-
-                        {/* Results Table */}
-                        {event.registrations && event.registrations.length > 0 ? (
-                          <div className="overflow-x-auto">
-                            <table className="min-w-full divide-y divide-gray-200">
-                              <thead className="bg-gray-50">
-                                <tr>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Rank</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Participant</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Temple</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Aadhar</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Points</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Status</th>
-                                </tr>
-                              </thead>
-                              <tbody className="bg-white divide-y divide-gray-100">
-                                {event.registrations
-                                  .filter(reg => reg.event_result)
-                                  .sort((a, b) => {
-                                    if (a.event_result?.rank === b.event_result?.rank) {
-                                      return (b.event_result?.points || 0) - (a.event_result?.points || 0);
-                                    }
-                                    const rankOrder = { 'FIRST': 1, 'SECOND': 2, 'THIRD': 3, 'NA': 4 };
-                                    return (rankOrder[a.event_result?.rank] || 5) - (rankOrder[b.event_result?.rank] || 5);
-                                  })
-                                  .map((registration, idx) => (
-                                    <tr key={registration.id} className="hover:bg-blue-50 transition">
-                                      <td className="px-4 py-3">
-                                        <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold ${
-                                          registration.event_result?.rank === 'FIRST' ? 'bg-yellow-100 text-yellow-800' :
-                                          registration.event_result?.rank === 'SECOND' ? 'bg-gray-100 text-gray-800' :
-                                          registration.event_result?.rank === 'THIRD' ? 'bg-orange-100 text-orange-800' :
-                                          'bg-gray-100 text-gray-600'
-                                        }`}>
-                                          {registration.event_result?.rank === 'FIRST' ? '🥇' :
-                                           registration.event_result?.rank === 'SECOND' ? '🥈' :
-                                           registration.event_result?.rank === 'THIRD' ? '🥉' : '-'}
-                                        </span>
-                                      </td>
-                                      <td className="px-4 py-3">
-                                        <div className="font-medium text-[#2A2A2A]">
-                                          {registration.user?.first_name} {registration.user?.last_name}
-                                        </div>
-                                      </td>
-                                      <td className="px-4 py-3 text-[#5A5A5A]">
-                                        {registration.user?.temple?.name || 'N/A'}
-                                      </td>
-                                      <td className="px-4 py-3 text-[#5A5A5A]">
-                                        {registration.user?.aadhar_number || 'N/A'}
-                                      </td>
-                                      <td className="px-4 py-3 font-bold text-blue-600">
-                                        {registration.event_result?.points || 0}
-                                      </td>
-                                      <td className="px-4 py-3">
-                                        <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                                          registration.status === 'ACCEPTED' ? 'bg-green-100 text-green-800' :
-                                          registration.status === 'PENDING' ? 'bg-yellow-100 text-yellow-800' :
-                                          'bg-red-100 text-red-800'
-                                        }`}>
-                                          {registration.status}
-                                        </span>
-                                      </td>
-                                    </tr>
-                                  ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        ) : (
-                          <div className="text-center py-4 text-gray-500">
-                            No results available for this event
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="p-6 text-center text-gray-500">
-                No individual events with results found
-              </div>
-            )}
-          </div>
-
-          {/* Team Events Results */}
-          <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
-            <div className="bg-gradient-to-r from-green-600 to-purple-600 px-6 py-4">
-              <h4 className="text-xl font-bold text-white flex items-center">
-                <span className="mr-2">🏃‍♂️🏃‍♀️</span>
-                Team Events Results ({teamEvents.length})
-              </h4>
-            </div>
-            
-            {teamEventsByAge.length > 0 ? (
-              <div className="space-y-8 p-6">
-                {teamEventsByAge.map((ageGroup) => (
-                  <div key={ageGroup.name} className="space-y-4">
-                    {/* Age Category Header */}
-                    <div className="bg-green-50 border-l-4 border-green-500 px-4 py-3">
-                      <h5 className="text-lg font-semibold text-green-800">{ageGroup.name}</h5>
-                      <p className="text-sm text-green-600">{ageGroup.events.length} event{ageGroup.events.length !== 1 ? 's' : ''}</p>
-                    </div>
-
-                    {/* Events in this age category */}
-                    {ageGroup.events.map((event) => (
-                      <div key={event.id} className="border border-gray-200 rounded-lg p-4 ml-4">
-                        <div className="flex items-center justify-between mb-4">
-                          <div>
-                            <h6 className="text-md font-semibold text-[#2A2A2A]">{event.event_type?.name}</h6>
-                            <div className="flex items-center space-x-4 text-sm text-[#5A5A5A]">
-                              <span>{event.gender}</span>
-                              <span>•</span>
-                              <span>{event.team_registrations?.length || 0} Teams</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Results Table */}
-                        {event.team_registrations && event.team_registrations.length > 0 ? (
-                          <div className="overflow-x-auto">
-                            <table className="min-w-full divide-y divide-gray-200">
-                              <thead className="bg-gray-50">
-                                <tr>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Rank</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Team ID</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Temple</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Members</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Points</th>
-                                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Status</th>
-                                </tr>
-                              </thead>
-                              <tbody className="bg-white divide-y divide-gray-100">
-                                {event.team_registrations
-                                  .filter(reg => reg.event_result)
-                                  .sort((a, b) => {
-                                    if (a.event_result?.rank === b.event_result?.rank) {
-                                      return (b.event_result?.points || 0) - (a.event_result?.points || 0);
-                                    }
-                                    const rankOrder = { 'FIRST': 1, 'SECOND': 2, 'THIRD': 3, 'NA': 4 };
-                                    return (rankOrder[a.event_result?.rank] || 5) - (rankOrder[b.event_result?.rank] || 5);
-                                  })
-                                  .map((registration, idx) => (
-                                    <tr key={registration.id} className="hover:bg-green-50 transition">
-                                      <td className="px-4 py-3">
-                                        <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold ${
-                                          registration.event_result?.rank === 'FIRST' ? 'bg-yellow-100 text-yellow-800' :
-                                          registration.event_result?.rank === 'SECOND' ? 'bg-gray-100 text-gray-800' :
-                                          registration.event_result?.rank === 'THIRD' ? 'bg-orange-100 text-orange-800' :
-                                          'bg-gray-100 text-gray-600'
-                                        }`}>
-                                          {registration.event_result?.rank === 'FIRST' ? '🥇' :
-                                           registration.event_result?.rank === 'SECOND' ? '🥈' :
-                                           registration.event_result?.rank === 'THIRD' ? '🥉' : '-'}
-                                        </span>
-                                      </td>
-                                      <td className="px-4 py-3">
-                                        <div className="font-medium text-[#2A2A2A]">
-                                          Team {registration.id}
-                                        </div>
-                                      </td>
-                                      <td className="px-4 py-3 text-[#5A5A5A]">
-                                        {registration.temple?.name || 'N/A'}
-                                      </td>
-                                      <td className="px-4 py-3 text-[#5A5A5A]">
-                                        {registration.member_user_ids ? registration.member_user_ids.split(',').length : 0} members
-                                      </td>
-                                      <td className="px-4 py-3 font-bold text-green-600">
-                                        {registration.event_result?.points || 0}
-                                      </td>
-                                      <td className="px-4 py-3">
-                                        <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                                          registration.status === 'ACCEPTED' ? 'bg-green-100 text-green-800' :
-                                          registration.status === 'PENDING' ? 'bg-yellow-100 text-yellow-800' :
-                                          'bg-red-100 text-red-800'
-                                        }`}>
-                                          {registration.status}
-                                        </span>
-                                      </td>
-                                    </tr>
-                                  ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        ) : (
-                          <div className="text-center py-4 text-gray-500">
-                            No results available for this event
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="p-6 text-center text-gray-500">
-                No team events with results found
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Summary Cards */}
-      {!loading && !error && results.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mt-8">
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Events</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">{results.length}</p>
-              </div>
-              <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                <span className="text-blue-600 text-xl">🏆</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Individual Events</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">{individualEvents.length}</p>
-              </div>
-              <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                <span className="text-green-600 text-xl">🏃</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Team Events</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">{teamEvents.length}</p>
-              </div>
-              <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                <span className="text-purple-600 text-xl">👥</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Results</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">
-                  {results.reduce((sum, event) => 
-                    sum + (event.registrations?.filter(r => r.event_result)?.length || 0) + 
-                    (event.team_registrations?.filter(r => r.event_result)?.length || 0), 0
-                  )}
-                </p>
-              </div>
-              <div className="w-12 h-12 bg-yellow-100 rounded-lg flex items-center justify-center">
-                <span className="text-yellow-600 text-xl">📊</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
-
-// Champions Management Component
-const ChampionsManagement = () => {
-  const [champions, setChampions] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    fetchChampions();
-  }, []);
-
-  const fetchChampions = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const data = await viewerAPI.getChampions();
-      setChampions(data);
-    } catch (err) {
-      console.error('Error fetching champions:', err);
-      setError(err.message);
-      setChampions([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center py-8">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#D35D38]"></div>
-        <span className="ml-3 text-[#2A2A2A]">Loading champions...</span>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
-        <strong className="font-bold">Error!</strong>
-        <span className="block sm:inline"> {error}</span>
-        <button
-          onClick={fetchChampions}
-          className="mt-2 bg-red-600 text-white px-3 py-1 rounded text-sm hover:bg-red-700"
-        >
-          Retry
-        </button>
-      </div>
-    );
-  }
-
-  if (!champions || champions.length === 0) {
-    return (
-      <div className="text-center py-8">
-        <p className="text-[#5A5A5A]">No champions data available yet.</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-lg font-semibold text-[#2A2A2A]">🏆 Champions</h3>
-          <p className="text-[#5A5A5A]">Top performers from all categories</p>
-        </div>
-        <button
-          onClick={fetchChampions}
-          className="bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600 transition-colors"
-        >
-          Refresh
-        </button>
-      </div>
-
-      {/* Champions by Category */}
-      <div className="space-y-8">
-        {champions.map((category, categoryIndex) => (
-          <div key={`${category.age_category}-${category.gender}`} className="bg-white rounded-lg shadow-sm overflow-hidden">
-            {/* Category Header */}
-            <div className="bg-gradient-to-r from-[#D35D38] to-[#B84A2E] px-6 py-4">
-              <h4 className="text-xl font-bold text-white">
-                {category.age_category} - {category.gender}
-              </h4>
-              <p className="text-[#F8DFBE] text-sm mt-1">
-                {category.total_participants} participants • {category.total_points_in_category} total points
-              </p>
-            </div>
-
-            {/* Champions List */}
-            <div className="p-6">
-              {category.champions && category.champions.length > 0 ? (
-                <div className="space-y-4">
-                  {category.champions.map((champion, championIndex) => (
-                    <div key={championIndex} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border border-gray-200">
-                      {/* Champion Info */}
-                      <div className="flex items-center space-x-4">
-                        {/* Rank Badge */}
-                        <div className="w-12 h-12 bg-[#D35D38] rounded-full flex items-center justify-center">
-                          <span className="text-white font-bold text-lg">🏆</span>
-                        </div>
-                        
-                        {/* Champion Details */}
                         <div>
-                          <h5 className="text-lg font-semibold text-[#2A2A2A]">
-                            {champion.name}
-                          </h5>
-                          <div className="flex items-center space-x-4 text-sm text-[#5A5A5A]">
-                            <span>{champion.temple}</span>
-                            <span>•</span>
-                            <span>Aadhar: {champion.aadhar_number}</span>
-                            <span>•</span>
-                            <span>{champion.events ? champion.events.length : 0} events won</span>
-                          </div>
+                          <p className="font-medium text-[#2A2A2A]">
+                            {member.profile?.first_name} {member.profile?.last_name}
+                          </p>
+                          <p className="text-sm text-[#5A5A5A]">
+                            Aadhar: {member.profile?.aadhar_number}
+                            {member.profile?.phone && ` • Phone: ${member.profile.phone}`}
+                            {member.profile?.email && ` • Email: ${member.profile.email}`}
+                          </p>
                         </div>
                       </div>
-
-                      {/* Points */}
-                      <div className="text-right">
-                        <div className="text-2xl font-bold text-[#D35D38]">
-                          {champion.points}
+                      <div className="text-right text-sm">
+                        <div className="text-[#5A5A5A]">
+                          {member.profile?.gender === 'M' ? 'Male' : 
+                           member.profile?.gender === 'F' ? 'Female' : 
+                           member.profile?.gender}
                         </div>
-                        <div className="text-sm text-[#5A5A5A]">points</div>
+                        <div className="text-xs text-[#D35D38] font-semibold">
+                          Team #{member.team_id}
+                        </div>
+                        <div className="text-xs text-gray-500">
+                          {member.team_status}
+                        </div>
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="text-center py-8 text-gray-500">
-                  No champions found for this category
+                <div className="text-center py-8 text-[#5A5A5A]">
+                  <p>No team members found.</p>
                 </div>
               )}
             </div>
-          </div>
-        ))}
-      </div>
 
-      {/* Summary Cards */}
-      {champions.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mt-8">
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Categories</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">{champions.length}</p>
-              </div>
-              <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                <span className="text-blue-600 text-xl">🏆</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Champions</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">
-                  {champions.reduce((sum, category) => sum + (category.champions ? category.champions.length : 0), 0)}
-                </p>
-              </div>
-              <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                <span className="text-green-600 text-xl">👑</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Participants</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">
-                  {champions.reduce((sum, category) => sum + category.total_participants, 0)}
-                </p>
-              </div>
-              <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                <span className="text-purple-600 text-xl">👥</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[#5A5A5A]">Total Points</p>
-                <p className="text-2xl font-bold text-[#2A2A2A]">
-                  {champions.reduce((sum, category) => sum + category.total_points_in_category, 0)}
-                </p>
-              </div>
-              <div className="w-12 h-12 bg-yellow-100 rounded-lg flex items-center justify-center">
-                <span className="text-yellow-600 text-xl">📊</span>
-              </div>
+            <div className="flex justify-end">
+              <button
+                onClick={handleCloseTeamModal}
+                className="bg-[#D35D38] text-white px-6 py-2 rounded hover:bg-[#B84A2E] transition"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>
@@ -1802,6 +1047,10 @@ const ChampionsManagement = () => {
     </div>
   );
 };
+
+// Temple Management Component - now using reusable component
+
+
 
 // Reports Management Component
 const ReportsManagement = () => (
@@ -1809,7 +1058,7 @@ const ReportsManagement = () => (
     <h3 className="text-2xl font-bold text-[#2A2A2A]">Reports Management</h3>
     <div className="bg-white rounded-lg shadow-md p-6">
       <div className="text-center py-12">
-        <div className="text-6xl mb-4">📋</div>
+        <FaFileAlt className="text-6xl mb-4 text-gray-400 mx-auto" />
         <h4 className="text-xl font-semibold text-[#2A2A2A] mb-2">Reports Management</h4>
         <p className="text-[#5A5A5A]">Generate and view system reports</p>
         </div>
@@ -1817,265 +1066,21 @@ const ReportsManagement = () => (
     </div>
   );
 
-// System Settings Component
-const SystemSettings = () => {
-  const [settings, setSettings] = useState({
-    hostTempleName: 'MULKI',
-    eventDate: '2025-12-28',
-    season: 'season33',
-    cutoffDate: '2025-12-28',
-    contact: {
-      name: '',
-      email: '',
-      phone: '',
-      address: ''
-    }
-  });
-  const [loading, setLoading] = useState(false);
-  const [saved, setSaved] = useState(false);
 
-  const handleSettingChange = (key, value) => {
-    if (key === 'contact') {
-      setSettings(prev => ({
-        ...prev,
-        contact: { ...prev.contact, ...value }
-      }));
-    } else {
-      setSettings(prev => ({
-        ...prev,
-        [key]: value
-      }));
-    }
-    setSaved(false);
-  };
-
-  const handleSave = async () => {
-    setLoading(true);
-    try {
-      // Here you would typically save to backend
-      // await settingsAPI.updateSettings(settings);
-      
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      setSaved(true);
-      setTimeout(() => setSaved(false), 3000);
-    } catch (error) {
-      console.error('Error saving settings:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-2xl font-bold text-[#2A2A2A] mb-2">⚙️ System Settings</h3>
-          <p className="text-[#5A5A5A]">Configure system-wide settings and event details</p>
-        </div>
-        <button 
-          onClick={handleSave}
-          disabled={loading}
-          className={`px-6 py-3 rounded-lg font-medium transition-colors ${
-            loading 
-              ? 'bg-gray-400 text-white cursor-not-allowed' 
-              : 'bg-[#D35D38] text-white hover:bg-[#B84A2E]'
-          }`}
-        >
-          {loading ? 'Saving...' : saved ? '✓ Saved!' : 'Save Changes'}
-      </button>
-    </div>
-
-      {/* Settings Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        
-        {/* 1. Host Temple Name */}
-        <div className="bg-white rounded-lg shadow-sm p-6 border border-gray-200">
-          <div className="flex items-center mb-4">
-            <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center mr-3">
-              <span className="text-blue-600 text-xl">🏛️</span>
-            </div>
-            <div>
-              <h4 className="text-lg font-semibold text-[#2A2A2A]">Host Temple Name</h4>
-              <p className="text-sm text-[#5A5A5A]">Primary temple hosting the event</p>
-            </div>
-          </div>
-          <input
-            type="text"
-            value={settings.hostTempleName}
-            onChange={(e) => handleSettingChange('hostTempleName', e.target.value)}
-            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent"
-            placeholder="Enter temple name"
-          />
-        </div>
-
-        {/* 2. Event Date */}
-        <div className="bg-white rounded-lg shadow-sm p-6 border border-gray-200">
-          <div className="flex items-center mb-4">
-            <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center mr-3">
-              <span className="text-green-600 text-xl">📅</span>
-            </div>
-            <div>
-              <h4 className="text-lg font-semibold text-[#2A2A2A]">Event Date</h4>
-              <p className="text-sm text-[#5A5A5A]">Main event date</p>
-            </div>
-          </div>
-          <input
-            type="date"
-            value={settings.eventDate}
-            onChange={(e) => handleSettingChange('eventDate', e.target.value)}
-            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent"
-          />
-        </div>
-
-        {/* 3. Season */}
-        <div className="bg-white rounded-lg shadow-sm p-6 border border-gray-200">
-          <div className="flex items-center mb-4">
-            <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center mr-3">
-              <span className="text-purple-600 text-xl">🏆</span>
-            </div>
-            <div>
-              <h4 className="text-lg font-semibold text-[#2A2A2A]">Season</h4>
-              <p className="text-sm text-[#5A5A5A]">Current event season</p>
-            </div>
-          </div>
-          <input
-            type="text"
-            value={settings.season}
-            onChange={(e) => handleSettingChange('season', e.target.value)}
-            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent"
-            placeholder="Enter season name"
-          />
-        </div>
-
-        {/* 4. Cut-off Date */}
-        <div className="bg-white rounded-lg shadow-sm p-6 border border-gray-200">
-          <div className="flex items-center mb-4">
-            <div className="w-10 h-10 bg-orange-100 rounded-lg flex items-center justify-center mr-3">
-              <span className="text-orange-600 text-xl">🎂</span>
-            </div>
-            <div>
-              <h4 className="text-lg font-semibold text-[#2A2A2A]">Age Cut-off Date</h4>
-              <p className="text-sm text-[#5A5A5A]">Date for calculating participant ages</p>
-            </div>
-          </div>
-          <input
-            type="date"
-            value={settings.cutoffDate}
-            onChange={(e) => handleSettingChange('cutoffDate', e.target.value)}
-            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent"
-          />
-        </div>
-      </div>
-
-      {/* 5. Contact Information - Full Width */}
-      <div className="bg-white rounded-lg shadow-sm p-6 border border-gray-200">
-        <div className="flex items-center mb-6">
-          <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center mr-3">
-            <span className="text-red-600 text-xl">📞</span>
-          </div>
-          <div>
-            <h4 className="text-lg font-semibold text-[#2A2A2A]">Contact Information</h4>
-            <p className="text-sm text-[#5A5A5A]">Primary contact details for the event</p>
-          </div>
-        </div>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-[#5A5A5A] mb-2">Contact Name</label>
-            <input
-              type="text"
-              value={settings.contact.name}
-              onChange={(e) => handleSettingChange('contact', { name: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent"
-              placeholder="Enter contact name"
-            />
-          </div>
-          
-          <div>
-            <label className="block text-sm font-medium text-[#5A5A5A] mb-2">Email Address</label>
-            <input
-              type="email"
-              value={settings.contact.email}
-              onChange={(e) => handleSettingChange('contact', { email: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent"
-              placeholder="Enter email address"
-            />
-          </div>
-          
-          <div>
-            <label className="block text-sm font-medium text-[#5A5A5A] mb-2">Phone Number</label>
-            <input
-              type="tel"
-              value={settings.contact.phone}
-              onChange={(e) => handleSettingChange('contact', { phone: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent"
-              placeholder="Enter phone number"
-            />
-          </div>
-          
-          <div>
-            <label className="block text-sm font-medium text-[#5A5A5A] mb-2">Address</label>
-            <input
-              type="text"
-              value={settings.contact.address}
-              onChange={(e) => handleSettingChange('contact', { address: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent"
-              placeholder="Enter address"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Settings Summary */}
-      <div className="bg-gray-50 rounded-lg p-6">
-        <h4 className="text-lg font-semibold text-[#2A2A2A] mb-4">📋 Current Settings Summary</h4>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
-          <div className="bg-white p-3 rounded border">
-            <span className="font-medium text-[#5A5A5A]">Host Temple:</span>
-            <span className="ml-2 text-[#2A2A2A]">{settings.hostTempleName}</span>
-          </div>
-          <div className="bg-white p-3 rounded border">
-            <span className="font-medium text-[#5A5A5A]">Event Date:</span>
-            <span className="ml-2 text-[#2A2A2A]">{new Date(settings.eventDate).toLocaleDateString()}</span>
-          </div>
-          <div className="bg-white p-3 rounded border">
-            <span className="font-medium text-[#5A5A5A]">Season:</span>
-            <span className="ml-2 text-[#2A2A2A]">{settings.season}</span>
-          </div>
-          <div className="bg-white p-3 rounded border">
-            <span className="font-medium text-[#5A5A5A]">Age Cut-off:</span>
-            <span className="ml-2 text-[#2A2A2A]">{new Date(settings.cutoffDate).toLocaleDateString()}</span>
-          </div>
-          <div className="bg-white p-3 rounded border">
-            <span className="font-medium text-[#5A5A5A]">Contact:</span>
-            <span className="ml-2 text-[#2A2A2A]">{settings.contact.name || 'Not set'}</span>
-          </div>
-          <div className="bg-white p-3 rounded border">
-            <span className="font-medium text-[#5A5A5A]">Email:</span>
-            <span className="ml-2 text-[#2A2A2A]">{settings.contact.email || 'Not set'}</span>
-          </div>
-        </div>
-      </div>
-  </div>
-);
-};
 
 // Helper component for Male/Female event tables
-const ViewerEventTable = ({ event, gender = "male" }) => {
-  const hoverColor = gender === "female" ? "hover:bg-pink-50" : "hover:bg-blue-50";
-  const buttonColor = gender === "female" ? "bg-pink-600 hover:bg-pink-700" : "bg-blue-600 hover:bg-blue-700";
+const ViewerEventTable = ({ event, gender = "male", onViewTeams }) => {
+  const hoverColor = "hover:bg-orange-50";
+  const buttonColor = "bg-[#D35D38] hover:bg-[#B84A2E]";
 
   return (
     <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
       {/* Event Header */}
-      <div className={`bg-[#D35D38]  px-6 py-4`}>
+      <div className="bg-[#e0e0e0] px-6 py-4">
         <div className="flex items-center justify-between">
           <div>
-            <h4 className="text-xl font-bold text-white">{event.eventName}</h4>
-            <div className={`flex items-center space-x-4 mt-1 ${gender === "female" ? "text-pink-100" : "text-blue-100"}`}>
+            <h4 className="text-xl font-bold text-black">{event.eventName}</h4>
+            <div className="flex items-center space-x-4 mt-1 text-[#2A2A2A]">
               <span className="text-sm">
                 {event.ageCategory?.name || 'All Ages'} • {gender === "female" ? "Female" : "Male"}
               </span>
@@ -2084,7 +1089,7 @@ const ViewerEventTable = ({ event, gender = "male" }) => {
               </span>
             </div>
           </div>
-          <div className={`text-right ${gender === "female" ? "text-pink-100" : "text-blue-100"}`}>
+          <div className="text-right text-[#F8DFBE]">
             <div className="text-2xl font-bold">{event.temples.length}</div>
             <div className="text-sm">Temples</div>
           </div>
@@ -2101,7 +1106,7 @@ const ViewerEventTable = ({ event, gender = "male" }) => {
               {/* <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Temple Code</th> */}
               <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Teams</th>
               <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Total Members</th>
-              <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Status Breakdown</th>
+              {/* <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Status Breakdown</th> */}
               <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Total Points</th>
               <th className="px-6 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Actions</th>
             </tr>
@@ -2109,9 +1114,9 @@ const ViewerEventTable = ({ event, gender = "male" }) => {
           <tbody className="bg-white divide-y divide-gray-100">
             {event.temples.map((temple, templeIndex) => (
               <tr key={temple.temple_id} className={`${hoverColor} transition`}>
-                <td className="px-6 py-4 font-semibold text-blue-900">{templeIndex + 1}</td>
+                <td className="px-6 py-4 font-semibold text-[#2A2A2A]">{templeIndex + 1}</td>
                 <td className="px-6 py-4">
-                  <div className="font-semibold text-gray-800">{temple.temple_name}</div>
+                  <div className="font-semibold text-[#2A2A2A]">{temple.temple_name}</div>
                 </td>
                 {/* <td className="px-6 py-4 text-gray-600">{temple.temple_code}</td> */}
                 <td className="px-6 py-4 text-center">
@@ -2120,7 +1125,7 @@ const ViewerEventTable = ({ event, gender = "male" }) => {
                 <td className="px-6 py-4 text-center">
                   <div className="font-bold text-lg text-[#2A2A2A]">{temple.totalMembers}</div>
                 </td>
-                <td className="px-6 py-4">
+                {/* <td className="px-6 py-4">
                   <div className="flex space-x-2">
                     {temple.acceptedTeams > 0 && (
                       <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">
@@ -2138,27 +1143,17 @@ const ViewerEventTable = ({ event, gender = "male" }) => {
                       </span>
                     )}
                   </div>
-                </td>
-                <td className="px-6 py-4 font-semibold text-gray-800 text-lg">
+                </td> */}
+                <td className="px-6 py-4 text-[#D35D38] font-bold text-lg">
                   {temple.totalPoints}
                 </td>
                 <td className="px-6 py-4">
                   <div className="flex space-x-2">
                     <button 
-                      onClick={() => {
-                        // TODO: Implement view teams functionality
-                      }}
-                      className={`inline-block px-3 py-1 bg-[#D35D38]  text-white rounded-lg shadow transition font-semibold text-xs`}
+                      onClick={() => onViewTeams(temple)}
+                      className="inline-block px-3 py-1 bg-[#D35D38] text-white rounded-lg shadow hover:bg-[#B84A2E] transition font-semibold text-xs"
                     >
                       View Teams
-                    </button>
-                    <button 
-                      onClick={() => {
-                        // TODO: Implement temple details functionality
-                      }}
-                      className="inline-block px-3 py-1 bg-[#D35D38]  text-white rounded-lg shadow hover:bg-purple-700 transition font-semibold text-xs"
-                    >
-                      Temple Details
                     </button>
                   </div>
                 </td>
@@ -2172,23 +1167,24 @@ const ViewerEventTable = ({ event, gender = "male" }) => {
 };
 
 // Helper component for Mixed/All Gender events with team members
-const ViewerEventTableWithMembers = ({ event, getTeamMemberDetails }) => (
+const ViewerEventTableWithMembers = ({ event, batchTeamData }) => (
   <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
     {/* Event Header */}
-    <div className="bg-[#D35D38] px-6 py-4">
+    <div className="bg-[#e0e0e0] px-6 py-4">
       <div className="flex items-center justify-between">
         <div>
-          <h4 className="text-xl font-bold text-white">{event.eventName}</h4>
-          <div className="flex items-center space-x-4 mt-1 text-green-100">
+          <h4 className="text-xl font-bold text-black">{event.eventName}</h4>
+          <div className="flex items-center space-x-4 mt-1 text-[#2A2A2A]">
             <span className="text-sm">
-              {event.ageCategory?.name || 'All Ages'} • Mixed Gender
+              {/* {event.ageCategory?.name || 'All Ages'} */}
+                Mixed Gender
             </span>
             <span className="text-sm">
               {event.temples.length} Temple{event.temples.length !== 1 ? 's' : ''} Registered
             </span>
           </div>
         </div>
-        <div className="text-right text-green-100">
+        <div className="text-right text-[#2A2A2A]">
           <div className="text-2xl font-bold">{event.temples.length}</div>
           <div className="text-sm">Temples</div>
         </div>
@@ -2217,7 +1213,7 @@ const ViewerEventTableWithMembers = ({ event, getTeamMemberDetails }) => (
                 team={team}
                 temple={temple}
                 index={teamIndex}
-                getTeamMemberDetails={getTeamMemberDetails}
+                batchTeamData={batchTeamData}
               />
             ))
           )}
@@ -2227,33 +1223,19 @@ const ViewerEventTableWithMembers = ({ event, getTeamMemberDetails }) => (
   </div>
 );
 
-// Helper component for team member rows
-const ViewerTeamMembersRow = ({ team, temple, index, getTeamMemberDetails }) => {
-  const [members, setMembers] = useState([]);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    loadTeamMembers();
-  }, [team.id]);
-
-  const loadTeamMembers = async () => {
-    setLoading(true);
-    try {
-      const memberDetails = await getTeamMemberDetails(team);
-      setMembers(memberDetails);
-    } catch (error) {
-      console.error('Error loading team members:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+// Helper component for team member rows - uses pre-fetched batch data
+const ViewerTeamMembersRow = ({ team, temple, index, batchTeamData }) => {
+  // Get data from pre-fetched batch data
+  const teamData = batchTeamData?.[team.id] || null;
+  const members = teamData?.participants || [];
+  const loading = !batchTeamData; // Loading if batch data not yet available
 
   return (
-    <tr className="hover:bg-green-50 transition">
-      <td className="px-6 py-4 font-semibold text-blue-900">{index + 1}</td>
+    <tr className="hover:bg-orange-50 transition">
+      <td className="px-6 py-4 font-semibold text-[#2A2A2A]">{index + 1}</td>
       <td className="px-6 py-4">
-        <div className="font-semibold text-gray-800">{temple.temple_name}</div>
-        <div className="text-sm text-gray-600">{temple.temple_code}</div>
+        <div className="font-semibold text-[#2A2A2A]">{temple.temple_name}</div>
+        {/* <div className="text-sm text-gray-600">{temple.temple_code}</div> */}
       </td>
       <td className="px-6 py-4">
         {loading ? (
@@ -2261,11 +1243,11 @@ const ViewerTeamMembersRow = ({ team, temple, index, getTeamMemberDetails }) => 
         ) : members.length > 0 ? (
           <div className="space-y-1">
             {members.map((member, idx) => (
-              <div key={member.id} className="text-sm">
-                <span className="font-medium text-gray-800">
-                  {member.profile?.first_name} {member.profile?.last_name}
+              <div key={member.id || idx} className="text-sm">
+                <span className="font-medium text-[#2A2A2A]">
+                  {member.first_name} {member.last_name}
                 </span>
-                <span className="text-gray-500 ml-2">({member.profile?.gender || 'N/A'})</span>
+                <span className="text-gray-500 ml-2">({member.gender || 'N/A'})</span>
               </div>
             ))}
           </div>
@@ -2284,8 +1266,8 @@ const ViewerTeamMembersRow = ({ team, temple, index, getTeamMemberDetails }) => 
         ) : members.length > 0 ? (
           <div className="space-y-1">
             {members.map((member, idx) => (
-              <div key={member.id} className="text-xs text-gray-600">
-                {member.profile?.aadhar_number || 'N/A'}
+              <div key={member.id || idx} className="text-xs text-gray-600">
+                {member.aadhar_number || 'N/A'}
               </div>
             ))}
           </div>
@@ -2303,7 +1285,7 @@ const ViewerTeamMembersRow = ({ team, temple, index, getTeamMemberDetails }) => 
         </span>
       </td>
       <td className="px-6 py-4 text-center">
-        <div className="font-bold text-green-700">
+        <div className="font-bold text-[#D35D38]">
           {team.event_result?.points || 0}
         </div>
       </td>
@@ -2312,7 +1294,7 @@ const ViewerTeamMembersRow = ({ team, temple, index, getTeamMemberDetails }) => 
           onClick={() => {
             // TODO: Implement view team details functionality
           }}
-          className="px-3 py-1 bg-[#D35D38] text-white rounded-lg text-xs hover:bg-green-700"
+          className="px-3 py-1 bg-[#D35D38] text-white rounded-lg text-xs hover:bg-[#B84A2E]"
         >
           View Details
         </button>
