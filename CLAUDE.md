@@ -136,46 +136,17 @@ docker-compose down
 
 ## Production Infrastructure (current)
 
-Migrated from AWS EC2 to a Hostinger VPS on 2026-12-04. This section supersedes older deployment notes in this file.
+Migrated from AWS EC2 to a Hostinger VPS on 2026-12-04. This section supersedes older deployment notes in this file. Exact IPs, resource IDs and account names are kept out of this public repo; they are in `INFRA.local.md` on the VPS (untracked).
 
-### Hosting
-- Hostinger VPS `200.97.177.167`, project at `/root/events` (branch `testevents`), run with `docker compose up -d --build`.
-- 3 containers: `shettigarevents-frontend` (Vite dev server), `shettigarevents-backend` (nodemon, port 4000 bound to 127.0.0.1 only), `shettigarevents-nginx` (80/443).
-- Still dev mode (Vite dev server, `NODE_ENV=development`, source mounted as volumes). A production build is a possible future task.
-- Firewall (UFW): only 22, 80, 443 open.
-- Health check: `https://www.shettigarevents.com/health` returns `healthy`.
-
-### Old EC2 (rollback path)
-- Instance `i-0f4da5f9536888475` (t3.large, ap-south-1, name `shettigarevents`, Elastic IP `15.206.19.186`). **Stopped** on 2026-12-04, not terminated. Its containers and EBS volume are intact.
-- Rollback: start the instance, `docker compose up -d` there, repoint the Route 53 A records to the EC2 IP.
-- Still to do: terminate it and release the Elastic IP. An EIP and EBS volume cost money while stopped.
-
-### DNS / Route 53
-- Hosted zone `Z0157123257SP4Y8HV3C7` for `shettigarevents.com`.
-- A records (TTL 300) for `shettigarevents.com`, `www.` and `app.` all point to `200.97.177.167`.
-- SES records, do not touch: 3 DKIM CNAMEs (`*._domainkey`), `_dmarc` TXT (`p=none`), `app.` MX (`10 feedback-smtp.ap-south-1.amazonses.com`) and `app.` SPF TXT (`v=spf1 include:amazonses.com ~all`).
-
-### HTTPS
-- Let's Encrypt cert named `shettigarevents.com` (covers the 3 domains), issued with certbot webroot `/var/www/certbot`. Expires 2027-03-04.
-- Auto-renews via `certbot.timer`. A deploy hook reloads the nginx container. Check with `certbot renew --dry-run`.
-- Registered with no email, so there are no expiry warnings. Check expiry manually.
-- `nginx.conf` is the HTTPS config.
-
-### Email / SES
-- Region ap-south-1, production access enabled (not sandbox). Quota 50,000/day, 14/sec.
-- Verified identities: domain `shettigarevents.com` (DKIM SUCCESS, custom MAIL FROM domain `app.shettigarevents.com` SUCCESS) and one personal email address identity.
-- SES credentials are not stored in this repo.
-
-### Database
-- External Turso (LibSQL), region aws-ap-south-1. There is no local database. Connection URL and token are in `/root/events/.env` (`DATABASE_URL`, `DATABASE_AUTH_TOKEN`).
-- The backend uses the Prisma libsql adapter. `.env` is gitignored. Never commit it or print its values.
-
-### AWS CLI
-- AWS CLI v2 installed, credentials for IAM user `claude-cli` in `/root/.aws`, default region ap-south-1.
-
-### Git
-- Remote `origin` is github.com/vishnushettigar/events. The VPS has no GitHub credentials unless set up later.
-- The repo was rsynced, so git needs `safe.directory` for `/root/events`.
+- **Hosting:** Hostinger VPS, project at `/root/events` (branch `testevents`), run with `docker compose up -d --build`. 3 containers: frontend (Vite dev server), backend (nodemon, port 4000 bound to 127.0.0.1 only), nginx (80/443). Still dev mode; a production build is a possible future task. UFW allows only 22, 80, 443.
+- **Health check:** `https://www.shettigarevents.com/health` returns `healthy`.
+- **Old EC2:** stopped (not terminated) on 2026-12-04 as the rollback path: start it, `docker compose up -d`, repoint the DNS A records. Still to do: terminate it and release its Elastic IP.
+- **DNS:** Route 53 hosted zone for `shettigarevents.com`. A records for the apex, `www.` and `app.` point to the VPS. Do not touch the SES records (DKIM CNAMEs, `_dmarc`, `app.` MX and SPF).
+- **HTTPS:** Let's Encrypt cert `shettigarevents.com` (webroot `/var/www/certbot`), expires 2027-03-04, auto-renews via `certbot.timer` with a deploy hook that reloads nginx. Registered with no email, so there are no expiry warnings. Verify with `certbot renew --dry-run`. `nginx.conf` is the HTTPS config.
+- **Email:** SES in ap-south-1 with production access. Domain identity `shettigarevents.com` verified (DKIM and custom MAIL FROM `app.shettigarevents.com` OK).
+- **Database:** external Turso (LibSQL), no local DB. URL and token are in `/root/events/.env` (gitignored). Never commit it or print its values.
+- **AWS CLI v2** is installed with a dedicated IAM user in `/root/.aws`, default region ap-south-1.
+- **Git:** `origin` is on GitHub over SSH (deploy key on the VPS). `gh` is installed. `master` is branch-protected and needs a PR with approval. The repo needs `safe.directory` for `/root/events`.
 
 ## Environment Configuration
 
