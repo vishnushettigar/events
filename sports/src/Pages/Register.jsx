@@ -975,8 +975,8 @@ const Register = () => {
                                     />
                                     <label htmlFor="acceptRules" className="text-xs sm:text-sm text-[#2A2A2A] leading-relaxed">
                                         {isEnglish 
-                                            ? "I accept the rules & terms and agree to participate in the Padmashali Annual Sports Meet 2025."
-                                            : "ನಾನು ನಿಯಮಗಳು ಮತ್ತು ನಿಬಂಧನೆಗಳನ್ನು ಸ್ವೀಕರಿಸುತ್ತೇನೆ ಮತ್ತು 2025ರ ಪದ್ಮಶಾಲಿ ವಾರ್ಷಿಕ ಕ್ರೀಡೋತ್ಸವದಲ್ಲಿ ಭಾಗವಹಿಸಲು ಒಪ್ಪುತ್ತೇನೆ."
+                                            ? "I accept the rules & terms and agree to participate in the Padmashali Annual Sports Meet."
+                                            : "ನಾನು ನಿಯಮಗಳು ಮತ್ತು ನಿಬಂಧನೆಗಳನ್ನು ಸ್ವೀಕರಿಸುತ್ತೇನೆ ಮತ್ತು ಪದ್ಮಶಾಲಿ ವಾರ್ಷಿಕ ಕ್ರೀಡೋತ್ಸವದಲ್ಲಿ ಭಾಗವಹಿಸಲು ಒಪ್ಪುತ್ತೇನೆ."
                                         }
                                     </label>
                                 </div>

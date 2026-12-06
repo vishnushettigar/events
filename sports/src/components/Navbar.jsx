@@ -66,7 +66,7 @@ const Navbar = () => {
 
                     <div className="profile nav-links flex flex-row pr-1 gap-4 items-center">
                         {isHomePage && <Toggle />}
-                        {/* <ProfileDropdown /> */}
+                        <ProfileDropdown />
                     </div>
                 </div>
             </div>
