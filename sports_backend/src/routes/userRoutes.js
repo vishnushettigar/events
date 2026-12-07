@@ -508,7 +508,8 @@ router.post('/forgot-password/send-otp', otpSendLimiter, async (req, res) => {
       name: userDetails.name,
       templeName: userDetails.templeName,
       isAddingEmail,
-      expiresIn: '10 minutes'
+      expiresIn: '10 minutes',
+      cooldownSeconds: otpService.OTP_RESEND_COOLDOWN_SECONDS
     });
   } catch (error) {
     console.error('Error sending password reset OTP:', error);

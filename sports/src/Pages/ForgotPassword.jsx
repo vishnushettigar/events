@@ -153,7 +153,7 @@ const ForgotPassword = () => {
             setOtpDigits(['', '', '', '', '', '']);
             setSuccessMessage(response.message || 'Verification code sent to your email.');
             setStep(2);
-            setCountdown(60); // 60s cooldown
+            setCountdown(response.cooldownSeconds ?? 120); // cooldown comes from backend
 
             // Auto focus first OTP input after transition
             setTimeout(() => {

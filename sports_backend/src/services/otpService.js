@@ -6,6 +6,9 @@ import crypto from 'crypto';
  */
 const otpStore = new Map();
 
+// Minimum wait between OTP sends for the same account (seconds)
+export const OTP_RESEND_COOLDOWN_SECONDS = 120;
+
 // Run periodic cleanup every 5 minutes
 setInterval(() => {
   const now = Date.now();
@@ -46,13 +49,13 @@ export function generateOtp(aadhaar, email, isAddingEmail = false) {
   const now = Date.now();
   const existing = otpStore.get(cleanAadhaar);
 
-  // Check 60-second cooldown per Aadhaar
+  // Enforce resend cooldown per Aadhaar
   if (existing && existing.lastSentAt) {
     const elapsedSeconds = Math.floor((now - existing.lastSentAt) / 1000);
-    if (elapsedSeconds < 60) {
+    if (elapsedSeconds < OTP_RESEND_COOLDOWN_SECONDS) {
       return {
         canSend: false,
-        cooldownSeconds: 60 - elapsedSeconds
+        cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS - elapsedSeconds
       };
     }
   }
@@ -101,7 +104,7 @@ export function getRemainingCooldown(aadhaar) {
   const existing = otpStore.get(cleanAadhaar);
   if (!existing || !existing.lastSentAt) return 0;
   const elapsed = Math.floor((Date.now() - existing.lastSentAt) / 1000);
-  return elapsed < 60 ? 60 - elapsed : 0;
+  return elapsed < OTP_RESEND_COOLDOWN_SECONDS ? OTP_RESEND_COOLDOWN_SECONDS - elapsed : 0;
 }
 
 /**
