@@ -11,3 +11,12 @@ JWT_EXPIRES_IN="24h"
 
 # Logging
 LOG_LEVEL="debug"
+
+# WhatsApp Business Cloud API (Meta). Leave blank to log messages instead of sending.
+# Phone Number ID: Meta app dashboard -> WhatsApp -> API Setup
+WHATSAPP_PHONE_NUMBER_ID=
+# Temporary tokens expire in ~24h; for production use a System User token
+WHATSAPP_TOKEN=
+# Optional
+# WHATSAPP_API_VERSION=v21.0
+# WHATSAPP_DEFAULT_COUNTRY_CODE=91
