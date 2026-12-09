@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { authAPI } from '../utils/api';
 import authManager from '../utils/authManager';
+import { stripAadhaar, formatAadhaar, isAadhaarLike } from '../utils/aadhaar';
 
 const SignInForm = () => {
     const navigate = useNavigate();
@@ -16,9 +17,10 @@ const SignInForm = () => {
 
     const handleChange = (e) => {
         const { name, value } = e.target;
+        const processed = name === 'aadhaar' && isAadhaarLike(value) ? stripAadhaar(value) : value;
         setFormData(prev => ({
             ...prev,
-            [name]: value
+            [name]: processed
         }));
     };
 
@@ -144,7 +146,7 @@ const SignInForm = () => {
                                 type="text"
                                 id="aadhaar"
                                 name="aadhaar"
-                                value={formData.aadhaar}
+                                value={isAadhaarLike(formData.aadhaar) ? formatAadhaar(formData.aadhaar) : formData.aadhaar}
                                 onChange={handleChange}
                                 className={`w-full px-4 py-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent ${errors.aadhaar ? 'border-red-300' : 'border-gray-300'
                                     }`}

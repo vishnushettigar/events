@@ -7,6 +7,7 @@ import { authAPI } from '../utils/api';
 import { rules, rulesKannada } from '../constants/constants';
 import { useLanguage } from '../contexts/LanguageContext';
 import Toggle from '../components/Toggle';
+import { stripAadhaar, formatAadhaar } from '../utils/aadhaar';
 
 const Register = () => {
     const { isEnglish } = useLanguage();
@@ -64,6 +65,9 @@ const Register = () => {
         if ((name === 'firstName' || name === 'lastName') && type !== 'checkbox') {
             // Only allow alphabets and spaces
             processedValue = value.replace(/[^a-zA-Z\s]/g, '');
+        }
+        if ((name === 'aadhaar' || name === 'confirmAadhaar') && type !== 'checkbox') {
+            processedValue = stripAadhaar(value);
         }
         
         setFormData((prevState) => {
@@ -648,7 +652,7 @@ const Register = () => {
                                     type="text"
                                     id="aadhaar"
                                     name="aadhaar"
-                                    value={formData.aadhaar}
+                                    value={formatAadhaar(formData.aadhaar)}
                                     onChange={handleChange}
                                     className={`w-full px-3 sm:px-4 py-2.5 sm:py-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent text-base ${
                                         errors.aadhaar ? 'border-red-300' : 'border-gray-300'
@@ -666,7 +670,7 @@ const Register = () => {
                                     type="text"
                                     id="confirmAadhaar"
                                     name="confirmAadhaar"
-                                    value={formData.confirmAadhaar}
+                                    value={formatAadhaar(formData.confirmAadhaar)}
                                     onChange={handleChange}
                                     className={`w-full px-3 sm:px-4 py-2.5 sm:py-3 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D35D38] focus:border-transparent text-base ${
                                         errors.confirmAadhaar ? 'border-red-300' : 'border-gray-300'
