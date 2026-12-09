@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
 import prisma from '../utils/prismaClient.js';
 
-async function register(username, password, email, first_name, last_name, phone, aadhar_number, dob, gender, temple_id) {
+async function register(username, password, email, first_name, last_name, phone, aadhar_number, dob, gender, temple_id, whatsappRegistrationOptIn = false) {
   try {
     if (!email || typeof email !== 'string' || !email.trim()) {
       throw new Error('Email is required');
@@ -44,7 +44,7 @@ async function register(username, password, email, first_name, last_name, phone,
         action: 'REGISTER',
         table_name: 'User',
         record_id: user.id,
-        new_value: JSON.stringify(user)
+        new_value: JSON.stringify({ ...user, whatsapp_registration_opt_in: whatsappRegistrationOptIn })
       }
     });
     return user;

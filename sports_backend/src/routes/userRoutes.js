@@ -3,6 +3,7 @@ import { body, validationResult } from 'express-validator';
 import * as userService from '../services/userService.js';
 import * as eventService from '../services/eventService.js';
 import * as otpService from '../services/otpService.js';
+import { sendRegistrationConfirmation } from '../services/whatsappService.js';
 import * as emailService from '../services/emailService.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { TEMPLES, getBibNumber } from '../constants.js';
@@ -105,7 +106,17 @@ router.post('/register', [
     const { username, password, email, first_name, last_name, phone, aadhar_number, dob, gender, temple_name } = req.body;
     const templeName = temple_name.toUpperCase();
     const temple_id = TEMPLES[templeName].id;
-    const user = await userService.register(username, password, email.trim(), first_name, last_name, phone, aadhar_number, dob, gender, temple_id);
+    const whatsappRegistrationOptIn = req.body.whatsapp_registration_opt_in === true;
+    const user = await userService.register(
+      username, password, email.trim(), first_name, last_name, phone, aadhar_number, dob, gender,
+      temple_id, whatsappRegistrationOptIn
+    );
+
+    if (whatsappRegistrationOptIn) {
+      void sendRegistrationConfirmation(user.profile.phone).catch(() => {
+        console.error('WhatsApp registration confirmation failed for user ID', user.id);
+      });
+    }
 
     // Generate JWT token after successful registration
     const result = await userService.login(username, password);

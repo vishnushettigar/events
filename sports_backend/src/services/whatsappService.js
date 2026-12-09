@@ -7,6 +7,7 @@
  *
  * Env vars:
  *   WHATSAPP_TOKEN                  permanent System User access token
+ *                                   (WHATSAPP_ACCESS_TOKEN is accepted as an alias)
  *   WHATSAPP_PHONE_NUMBER_ID        Phone Number ID from the Meta dashboard
  *   WHATSAPP_API_VERSION            optional, default v21.0
  *   WHATSAPP_DEFAULT_COUNTRY_CODE   optional, default 91 (for 10-digit numbers)
@@ -20,7 +21,7 @@ const REQUEST_TIMEOUT_MS = 10000;
 
 function getConfig() {
   return {
-    token: process.env.WHATSAPP_TOKEN,
+    token: process.env.WHATSAPP_TOKEN || process.env.WHATSAPP_ACCESS_TOKEN,
     phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
     apiVersion: process.env.WHATSAPP_API_VERSION || 'v21.0',
     defaultCountryCode: process.env.WHATSAPP_DEFAULT_COUNTRY_CODE || '91'
@@ -148,4 +149,52 @@ export async function sendTemplateBulk(recipients, templateName, languageCode = 
     if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
   }
   return results;
+}
+
+/**
+ * Opt-in signup confirmation (static template, no variables).
+ * Silently does nothing unless token, phone number id and
+ * WHATSAPP_REGISTRATION_TEMPLATE are all set.
+ */
+export async function sendRegistrationConfirmation(phone) {
+  const {
+    WHATSAPP_ACCESS_TOKEN: accessTokenAlias,
+    WHATSAPP_PHONE_NUMBER_ID: phoneNumberId,
+    WHATSAPP_REGISTRATION_TEMPLATE: templateName,
+    WHATSAPP_TEMPLATE_LANGUAGE: languageCode = 'en_US',
+    WHATSAPP_GRAPH_API_VERSION: apiVersion = 'v27.0'
+  } = process.env;
+  const accessToken = accessTokenAlias || process.env.WHATSAPP_TOKEN;
+
+  if (!accessToken || !phoneNumberId || !templateName) {
+    return;
+  }
+
+  // The public registration form collects Indian mobile numbers without a country code.
+  const mobile = typeof phone === 'string' ? phone.trim() : '';
+  if (!/^(?:\+?91)?[6-9]\d{9}$/.test(mobile)) {
+    throw new Error('Invalid WhatsApp recipient');
+  }
+
+  const response = await fetch(
+    `https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: `91${mobile.slice(-10)}`,
+        type: 'template',
+        template: { name: templateName, language: { code: languageCode } }
+      }),
+      signal: AbortSignal.timeout(5000)
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`WhatsApp Cloud API returned HTTP ${response.status}`);
+  }
 }

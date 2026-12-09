@@ -15,6 +15,7 @@ const Register = () => {
         firstName: '',
         lastName: '',
         mobile: '',
+        whatsappRegistrationOptIn: false,
         gender: '',
         temple: '',
         dob: '',
@@ -412,6 +413,7 @@ const Register = () => {
                 first_name: formData.firstName,
                 last_name: formData.lastName,
                 phone: formData.mobile,
+                whatsapp_registration_opt_in: formData.whatsappRegistrationOptIn,
                 aadhar_number: formData.aadhaar,
                 dob: formData.dob,
                 gender: formData.gender.toUpperCase(),
@@ -544,6 +546,16 @@ const Register = () => {
                                 placeholder="Enter your 10-digit mobile number"
                             />
                             {errors.mobile && <p className="text-red-500 text-sm mt-1">{errors.mobile}</p>}
+                            <label className="mt-2 flex items-start gap-2 text-sm text-[#2A2A2A]">
+                                <input
+                                    type="checkbox"
+                                    name="whatsappRegistrationOptIn"
+                                    checked={formData.whatsappRegistrationOptIn}
+                                    onChange={handleChange}
+                                    className="mt-1"
+                                />
+                                <span>Send my website registration confirmation to this number on WhatsApp from Padmashali Mahasabha (optional).</span>
+                            </label>
                     </div>
 
                         {/* Gender Selection */}
