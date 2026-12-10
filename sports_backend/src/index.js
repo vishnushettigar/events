@@ -13,6 +13,7 @@ import reportRoutes from './routes/reportRoutes.js';
 import systemRoutes from './routes/systemRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import viewerRoutes from './routes/viewerRoutes.js';
+import publicRoutes from './routes/publicRoutes.js';
 
 dotenv.config();
 
@@ -73,6 +74,9 @@ const corsOptions = {
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
   optionsSuccessStatus: 200
 };
+
+// Public read-only endpoints: mounted before the restricted CORS below; they set their own open CORS
+app.use('/api/public', publicRoutes);
 
 app.use(cors(corsOptions));
 app.use(helmet());
