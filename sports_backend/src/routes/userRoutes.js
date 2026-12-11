@@ -1394,25 +1394,12 @@ router.get('/temples', async (req, res) => {
     });
 
     // Calculate total points and total participants for each temple for the current year
-    const templesWithPoints = await Promise.all(
-      temples.map(async (temple) => {
-        try {
-          const templeReport = await eventService.generateTempleReport(temple.id, { year: currentYear });
-          return {
-            ...temple,
-            total_points: templeReport.stats.total_points,
-            total_participants: templeReport.stats.total_participants
-          };
-        } catch (error) {
-          console.error(`Error calculating points for temple ${temple.id}:`, error);
-          return {
-            ...temple,
-            total_points: 0,
-            total_participants: 0
-          };
-        }
-      })
-    );
+    const statsByTemple = await eventService.getTempleStatsByYear(currentYear);
+    const templesWithPoints = temples.map((temple) => ({
+      ...temple,
+      total_points: statsByTemple.get(temple.id)?.report_points || 0,
+      total_participants: statsByTemple.get(temple.id)?.report_participants || 0
+    }));
 
     // Sort by total points in descending order
     templesWithPoints.sort((a, b) => b.total_points - a.total_points);

@@ -236,6 +236,27 @@ router.post('/update-registration-status', authenticate, requireRole('TEMPLE_ADM
   }
 });
 
+// Lightweight PENDING participant count for the temple admin's badge (single COUNT query)
+router.get('/temple-participants/pending-count', authenticate, requireRole(2), async (req, res) => {
+  try {
+    if (!req.user.temple_id) {
+      return res.status(400).json({ error: 'User is not associated with any temple' });
+    }
+    const count = await prisma.ind_event_registration.count({
+      where: {
+        user: { temple_id: req.user.temple_id },
+        status: 'PENDING',
+        is_deleted: false,
+        year: new Date().getFullYear()
+      }
+    });
+    res.json({ count });
+  } catch (error) {
+    console.error('Error in /temple-participants/pending-count route:', error);
+    res.status(500).json({ error: 'Failed to fetch pending count' });
+  }
+});
+
 // Get temple participants
 router.get('/temple-participants', authenticate, requireRole(2), async (req, res) => {
   try {

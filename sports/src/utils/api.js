@@ -192,6 +192,7 @@ export const eventAPI = {
   registerParticipant: (data) => apiService.post('/events/register-participant', data),
   unregisterParticipant: (eventId) => apiService.delete(`/events/unregister-participant/${eventId}`),
   getTempleParticipants: (params) => apiService.get('/events/temple-participants', params),
+  getPendingParticipantsCount: () => apiService.get('/events/temple-participants/pending-count'),
   updateIndividualResult: (id, rank) => apiService.put(`/events/update-individual-result/${id}`, { rank }),
   updateTeamResult: (id, rank) => apiService.put(`/events/update-team-result/${id}`, { rank }),
   getTeamEvents: (params = {}) => apiService.get('/events/team-events', params),

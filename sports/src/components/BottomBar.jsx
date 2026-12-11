@@ -1,39 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { eventAPI } from '../utils/api.js';
+import { usePendingCount } from '../hooks/usePendingCount.js';
 
 const BottomBar = () => {
   const location = useLocation();
-  const [pendingCount, setPendingCount] = useState(0);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    const fetchPendingCount = async () => {
-      try {
-        setIsLoading(true);
-        setError(null);
-        const token = localStorage.getItem('token');
-        if (!token) {
-          throw new Error('No authentication token found');
-        }
-
-        const data = await eventAPI.getTempleParticipants({ status: 'PENDING' });
-        setPendingCount(data.length);
-      } catch (error) {
-        console.error('Error fetching pending participants:', error);
-        setError('Failed to fetch pending count');
-        setPendingCount(0);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchPendingCount();
-    // Refresh the count every 30 seconds
-    const interval = setInterval(fetchPendingCount, 30000);
-    return () => clearInterval(interval);
-  }, []);
+  const { count: pendingCount, isLoading, error } = usePendingCount();
 
   const isActive = (path) => {
     return location.pathname === path;

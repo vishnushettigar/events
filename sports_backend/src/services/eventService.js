@@ -1060,6 +1060,110 @@ async function generateTempleReport(temple_id, filters = {}) {
 }
 
 
+/**
+ * Per-temple registration counts and points for a year, in 2 queries total
+ * (instead of several queries per temple). Returns Map<temple_id, stats>.
+ *
+ * - total/accepted/pending/declined: individual registrations by status.
+ * - accepted_points: points from ACCEPTED individual + ACCEPTED team results
+ *   (used by the temple-management screens).
+ * - report_points / report_participants: same numbers generateTempleReport()
+ *   gives in stats.total_points / stats.total_participants (all individual
+ *   statuses, team ACCEPTED+PENDING).
+ */
+async function getTempleStatsByYear(year) {
+  const [indRegs, teamRegs] = await Promise.all([
+    prisma.ind_event_registration.findMany({
+      where: { year, is_deleted: false },
+      select: {
+        status: true,
+        user: { select: { temple_id: true } },
+        event_result: { select: { points: true } }
+      }
+    }),
+    prisma.team_event_registration.findMany({
+      where: { year, is_deleted: false },
+      select: {
+        status: true,
+        temple_id: true,
+        event_result: { select: { points: true } }
+      }
+    })
+  ]);
+
+  const stats = new Map();
+  const get = (id) => {
+    if (!stats.has(id)) {
+      stats.set(id, {
+        total: 0, accepted: 0, pending: 0, declined: 0,
+        accepted_points: 0, report_points: 0, report_participants: 0
+      });
+    }
+    return stats.get(id);
+  };
+
+  for (const r of indRegs) {
+    const templeId = r.user?.temple_id;
+    if (templeId == null) continue;
+    const s = get(templeId);
+    const points = r.event_result?.points || 0;
+    s.total++;
+    s.report_participants++;
+    s.report_points += points;
+    if (r.status === 'ACCEPTED') { s.accepted++; s.accepted_points += points; }
+    else if (r.status === 'PENDING') s.pending++;
+    else if (r.status === 'DECLINED') s.declined++;
+  }
+
+  for (const r of teamRegs) {
+    if (r.temple_id == null) continue;
+    const s = get(r.temple_id);
+    const points = r.event_result?.points || 0;
+    if (r.status === 'ACCEPTED') s.accepted_points += points;
+    if (r.status === 'ACCEPTED' || r.status === 'PENDING') s.report_points += points;
+  }
+
+  return stats;
+}
+
+/**
+ * Temple-management rows (temples + stats + temple admin contacts) for a year.
+ * 3 queries total regardless of temple count.
+ */
+async function getTempleManagementData(year) {
+  const [temples, admins, statsByTemple] = await Promise.all([
+    prisma.mst_temple.findMany({ where: { is_deleted: false }, orderBy: { name: 'asc' } }),
+    prisma.profile.findMany({
+      where: { role_id: 2, is_deleted: false },
+      select: { temple_id: true, first_name: true, last_name: true, email: true, phone: true }
+    }),
+    getTempleStatsByYear(year)
+  ]);
+
+  const adminsByTemple = new Map();
+  for (const a of admins) {
+    if (!adminsByTemple.has(a.temple_id)) adminsByTemple.set(a.temple_id, []);
+    adminsByTemple.get(a.temple_id).push({
+      name: `${a.first_name} ${a.last_name || ''}`.trim(),
+      email: a.email,
+      phone: a.phone
+    });
+  }
+
+  return temples.map((temple) => {
+    const s = statsByTemple.get(temple.id);
+    return {
+      ...temple,
+      total_participants: s?.total || 0,
+      total_points: s?.accepted_points || 0,
+      accepted_participants: s?.accepted || 0,
+      pending_participants: s?.pending || 0,
+      declined_participants: s?.declined || 0,
+      temple_admins: adminsByTemple.get(temple.id) || []
+    };
+  });
+}
+
 //get age categories
 
 async function getAgeCategories() {
@@ -2263,6 +2367,8 @@ export {
   getTempleParticipants,
   getTempleTeams,
   generateTempleReport,
+  getTempleStatsByYear,
+  getTempleManagementData,
   getAgeCategories,
   getEventsByAgeCategory,
   getTeamEvents,

@@ -1,6 +1,7 @@
 import express from 'express';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import prisma from '../utils/prismaClient.js';
+import * as eventService from '../services/eventService.js';
 import { getBibNumber } from '../constants.js';
 const router = express.Router();
 
@@ -1083,144 +1084,8 @@ router.get('/temple-management', authenticate, requireRole('VIEWER'), async (req
     const currentYear = year ? parseInt(year) : new Date().getFullYear();
     console.log(`Fetching temple management data for viewer (year: ${currentYear})...`);
     
-    // Get all temples
-    const temples = await prisma.mst_temple.findMany({
-      where: { is_deleted: false },
-      orderBy: { name: 'asc' }
-    });
-
-    console.log(`Found ${temples.length} temples`);
-
-    // Get temple statistics
-    const templeStats = await Promise.all(
-      temples.map(async (temple) => {
-        try {
-          console.log(`Processing temple: ${temple.name} (ID: ${temple.id})`);
-          
-          // Get all temple admin contact information
-          const templeAdmins = await prisma.profile.findMany({
-            where: {
-              temple_id: temple.id,
-              role_id: 2, // TEMPLE_ADMIN role
-              is_deleted: false
-            },
-            select: {
-              first_name: true,
-              last_name: true,
-              email: true,
-              phone: true
-            }
-          });
-
-          // Get participant counts by status
-          const [totalParticipants, acceptedParticipants, pendingParticipants, declinedParticipants] = await Promise.all([
-            prisma.ind_event_registration.count({
-              where: {
-                user: { temple_id: temple.id },
-                is_deleted: false,
-                year: currentYear  // Only count current year data
-              }
-            }),
-            prisma.ind_event_registration.count({
-              where: {
-                user: { temple_id: temple.id },
-                status: 'ACCEPTED',
-                is_deleted: false,
-                year: currentYear  // Only count current year data
-              }
-            }),
-            prisma.ind_event_registration.count({
-              where: {
-                user: { temple_id: temple.id },
-                status: 'PENDING',
-                is_deleted: false,
-                year: currentYear  // Only count current year data
-              }
-            }),
-            prisma.ind_event_registration.count({
-              where: {
-                user: { temple_id: temple.id },
-                status: 'DECLINED',
-                is_deleted: false,
-                year: currentYear  // Only count current year data
-              }
-            })
-          ]);
-
-          console.log(`Temple ${temple.name} participants: Total=${totalParticipants}, Accepted=${acceptedParticipants}, Pending=${pendingParticipants}, Declined=${declinedParticipants}`);
-
-          // Calculate total points (sum of all accepted registrations' points)
-          const registrationsWithResults = await prisma.ind_event_registration.findMany({
-            where: {
-              user: { temple_id: temple.id },
-              status: 'ACCEPTED',
-              is_deleted: false,
-              year: currentYear,  // Only count current year data
-              event_result: {
-                isNot: null
-              }
-            },
-            include: {
-              event_result: true
-            }
-          });
-
-          // Calculate team points
-          const teamRegistrationsWithResults = await prisma.team_event_registration.findMany({
-            where: {
-              temple_id: temple.id,
-              status: 'ACCEPTED',
-              is_deleted: false,
-              year: currentYear,  // Only count current year data
-              event_result: {
-                isNot: null
-              }
-            },
-            include: {
-              event_result: true
-            }
-          });
-
-          const individualPoints = registrationsWithResults.reduce((sum, registration) => {
-            return sum + (registration.event_result?.points || 0);
-          }, 0);
-
-          const teamPoints = teamRegistrationsWithResults.reduce((sum, registration) => {
-            return sum + (registration.event_result?.points || 0);
-          }, 0);
-
-          const totalPoints = individualPoints + teamPoints;
-
-          console.log(`Temple ${temple.name} total points: ${totalPoints}`);
-
-          return {
-            ...temple,
-            total_participants: totalParticipants,
-            total_points: totalPoints,
-            accepted_participants: acceptedParticipants,
-            pending_participants: pendingParticipants,
-            declined_participants: declinedParticipants,
-            temple_admins: templeAdmins.map(admin => ({
-              name: `${admin.first_name} ${admin.last_name || ''}`.trim(),
-              email: admin.email,
-              phone: admin.phone
-            }))
-          };
-        } catch (templeError) {
-          console.error(`Error processing temple ${temple.name}:`, templeError);
-          // Return temple with zero stats if there's an error
-          return {
-            ...temple,
-            total_participants: 0,
-            total_points: 0,
-            accepted_participants: 0,
-            pending_participants: 0,
-            declined_participants: 0,
-            temple_admins: []
-          };
-        }
-      })
-    );
+    // Temples, stats and admin contacts in a fixed number of queries
+    const templeStats = await eventService.getTempleManagementData(currentYear);
 
     console.log('Temple management data fetched successfully');
     

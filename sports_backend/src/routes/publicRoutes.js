@@ -22,7 +22,7 @@ const publicLimiter = rateLimit({
 });
 router.use(publicLimiter);
 
-// The report is expensive (one query set per temple), so cache per year.
+// Cached per year; stats for all temples come from two queries.
 const CACHE_TTL_MS = 60 * 1000;
 const cache = new Map(); // year -> { expires, data }
 
@@ -32,17 +32,11 @@ async function buildPointsTable(year) {
     select: { id: true, name: true }
   });
 
-  const rows = await Promise.all(
-    temples.map(async (temple) => {
-      try {
-        const report = await eventService.generateTempleReport(temple.id, { year });
-        return { name: temple.name, total_points: report.stats.total_points || 0 };
-      } catch (error) {
-        console.error(`Public points table: failed for temple ${temple.id}:`, error);
-        return { name: temple.name, total_points: 0 };
-      }
-    })
-  );
+  const statsByTemple = await eventService.getTempleStatsByYear(year);
+  const rows = temples.map((temple) => ({
+    name: temple.name,
+    total_points: statsByTemple.get(temple.id)?.report_points || 0
+  }));
 
   rows.sort((a, b) => b.total_points - a.total_points || a.name.localeCompare(b.name));
 
