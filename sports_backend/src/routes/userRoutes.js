@@ -827,7 +827,7 @@ router.get('/profile', authenticate, async (req, res) => {
       temple: user.profile.temple.name,
       role: user.profile.role.name,
       temple_admins: templeAdmins.map(admin => ({
-        name: `${admin.first_name} ${admin.last_name}`,
+        name: `${admin.first_name} ${admin.last_name || ''}`.trim(),
         phone: admin.phone
       }))
     };
