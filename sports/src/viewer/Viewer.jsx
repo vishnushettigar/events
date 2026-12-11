@@ -10,7 +10,8 @@ import { FaTachometerAlt, FaUsers, FaCalendarAlt, FaTrophy, FaBuilding, FaBars, 
 
 const Viewer = () => {
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  // Start closed on mobile so the sidebar doesn't cover the page on load
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1024);
   const [user, setUser] = useState(null);
   const [dashboardStats, setDashboardStats] = useState({
     totalEvents: 0,
@@ -167,7 +168,11 @@ const Viewer = () => {
               return (
                 <button
                   key={item.id}
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    // Close the slide-over sidebar on mobile after choosing a tab
+                    if (window.innerWidth < 1024) setSidebarOpen(false);
+                  }}
                   className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg text-left transition-colors duration-200 ${
                     activeTab === item.id
                       ? 'bg-[#F8DFBE] text-[#D35D38] border-r-2 border-[#D35D38]'
